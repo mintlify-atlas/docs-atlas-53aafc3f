@@ -1,80 +1,288 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: 'Quickstart'
+description: 'Get Macondo Link Manager running locally in minutes'
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
+Before you begin, ensure you have the following installed on your system:
 
-### Step 1: Set up your local environment
+- **Node.js** version 18 or higher
+- **Docker** and **Docker Compose**
+- **Git** for cloning the repository
+- A **Google Cloud** account for OAuth configuration
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+## Installation
 
-### Step 2: Deploy your changes
+<Steps>
+  <Step title="Clone the repository">
+    Clone the Macondo Link Manager monorepo to your local machine:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    ```bash
+    git clone <repository-url>
+    cd macondo-link-manager
+    ```
+  </Step>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+  <Step title="Configure environment variables">
+    Create a `.env` file in the root directory by copying the example file:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash
+    cp .env.example .env
+    ```
 
-### Step 3: Go live
+    Update the `.env` file with your configuration:
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```bash
+    # Postgres Configuration
+    POSTGRES_DB=macondo_links
+    POSTGRES_USER=postgres
+    POSTGRES_PASSWORD=your_secure_password
+    DATABASE_URL=postgresql://postgres:your_secure_password@localhost:5432/macondo_links
 
-## Next steps
+    # API Base URL
+    BASE_URL=http://localhost:3333
 
-Now that you have your docs running, explore these key features:
+    # Google OAuth Credentials
+    # Get these from Google Cloud Console
+    GOOGLE_CLIENT_ID=your_google_client_id
+    GOOGLE_CLIENT_SECRET=your_google_client_secret
 
-<CardGroup cols={2}>
+    # JWT Secret
+    # Generate a random string for signing tokens
+    JWT_SECRET=your_random_jwt_secret
 
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
+    # Frontend URL
+    FRONTEND_URL=http://localhost:3000
 
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
+    # Environment
+    NODE_ENV=development
+    NODE_VERSION=20
+    PORT=3333
+    ```
 
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
+    <Warning>
+      Make sure to replace placeholder values with actual credentials. For Google OAuth, create a project in [Google Cloud Console](https://console.cloud.google.com/) and configure OAuth 2.0 credentials.
+    </Warning>
+  </Step>
 
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
+  <Step title="Set up Google OAuth">
+    To enable authentication, configure Google OAuth:
 
-</CardGroup>
+    1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+    2. Create a new project or select an existing one
+    3. Navigate to **APIs & Services** → **Credentials**
+    4. Create **OAuth 2.0 Client ID** credentials
+    5. Add authorized redirect URIs:
+       - `http://localhost:3333/auth/google/callback` (development)
+    6. Copy the Client ID and Client Secret to your `.env` file
+
+    <Info>
+      In production, the system restricts authentication to your corporate domain. Configure this in your API settings.
+    </Info>
+  </Step>
+
+  <Step title="Start the database">
+    Launch PostgreSQL using Docker Compose:
+
+    ```bash
+    docker-compose up -d postgres
+    ```
+
+    Verify the database is running:
+
+    ```bash
+    docker ps
+    ```
+
+    You should see the `macondo_links_db` container running on port 5432.
+  </Step>
+
+  <Step title="Set up the database schema">
+    Navigate to the API directory and run Prisma migrations:
+
+    ```bash
+    cd api
+    ```
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      npm run prisma:generate
+      npx prisma migrate dev
+      ```
+
+      ```bash yarn
+      yarn install
+      yarn prisma:generate
+      yarn prisma migrate dev
+      ```
+
+      ```bash pnpm
+      pnpm install
+      pnpm prisma:generate
+      pnpm prisma migrate dev
+      ```
+    </CodeGroup>
+
+    This will:
+    - Install backend dependencies
+    - Generate the Prisma Client
+    - Apply all database migrations
+  </Step>
+
+  <Step title="Download GeoLite database">
+    The platform uses GeoIP for location tracking. Download the GeoLite database:
+
+    ```bash
+    npm run geolite:download
+    ```
+
+    <Note>
+      This script downloads the MaxMind GeoLite2 database for IP-based geolocation. The database is used to determine country and city from click IP addresses.
+    </Note>
+  </Step>
+
+  <Step title="Start the backend (API)">
+    Run the backend server in development mode:
+
+    <CodeGroup>
+      ```bash npm
+      npm run dev
+      ```
+
+      ```bash yarn
+      yarn dev
+      ```
+
+      ```bash pnpm
+      pnpm dev
+      ```
+    </CodeGroup>
+
+    The API will start on `http://localhost:3333`
+
+    <Tip>
+      The backend uses `ts-node` with `--transpile-only` flag for fast development reloading without type checking.
+    </Tip>
+  </Step>
+
+  <Step title="Start the frontend (Web)">
+    Open a new terminal window, navigate to the web directory, and start the frontend:
+
+    ```bash
+    cd ../web
+    ```
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      npm run dev
+      ```
+
+      ```bash yarn
+      yarn install
+      yarn dev
+      ```
+
+      ```bash pnpm
+      pnpm install
+      pnpm dev
+      ```
+    </CodeGroup>
+
+    The frontend will start on `http://localhost:3000`
+  </Step>
+
+  <Step title="Access the application">
+    Open your browser and navigate to:
+
+    - **Frontend Application**: http://localhost:3000
+    - **API Health Check**: http://localhost:3333/health
+    - **API Documentation (Swagger)**: http://localhost:3333/docs
+
+    Log in using your Google account (must match the configured domain restriction).
+  </Step>
+</Steps>
+
+## Verify Installation
+
+Test the API health endpoint:
+
+```bash
+curl http://localhost:3333/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "dbConnection": "healthy"
+}
+```
+
+## Alternative: Docker Compose (Full Stack)
+
+You can also run both the database and API using Docker Compose:
+
+```bash
+docker-compose up -d
+```
+
+This will start:
+- **PostgreSQL** on port 5432
+- **API** on port 3333
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  The frontend (`web`) is not included in Docker Compose by default. Run it separately using the steps above.
 </Note>
+
+## Common Issues
+
+### Port Already in Use
+
+If you encounter port conflicts:
+
+```bash
+# Check what's using port 3333 or 5432
+lsof -i :3333
+lsof -i :5432
+
+# Kill the process or change the port in .env
+```
+
+### Database Connection Failed
+
+Ensure:
+- PostgreSQL container is running: `docker ps`
+- `DATABASE_URL` in `.env` matches your database configuration
+- No firewall blocking port 5432
+
+### Google OAuth Errors
+
+Verify:
+- Redirect URIs in Google Cloud Console match your local URLs
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are correct
+- Your email domain is allowed (check backend configuration)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    Understand the system architecture and domain model
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore available API endpoints
+  </Card>
+  <Card title="Core Features" icon="sparkles" href="/features/links">
+    Learn about link management and features
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy to production on Vercel and Railway
+  </Card>
+</CardGroup>
+
+<Tip>
+  Visit the Swagger documentation at `http://localhost:3333/docs` to explore and test API endpoints interactively.
+</Tip>

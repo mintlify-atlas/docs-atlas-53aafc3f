@@ -1,0 +1,242 @@
+---
+title: 'Authentication'
+description: 'Secure Google OAuth authentication with domain restrictions'
+icon: 'shield-halved'
+---
+
+## Overview
+
+Macondo Link Manager uses Google OAuth 2.0 for secure authentication, ensuring that only authorized users from specific domains can access the platform. Authentication is cookie-based using JWT tokens, providing a seamless and secure experience.
+
+<CardGroup cols={2}>
+  <Card title="Google OAuth" icon="google">
+    Single sign-on with Google accounts
+  </Card>
+  <Card title="Domain Restriction" icon="lock">
+    Only approved email domains allowed
+  </Card>
+  <Card title="JWT Tokens" icon="key">
+    Secure cookie-based sessions
+  </Card>
+  <Card title="7-Day Sessions" icon="clock">
+    Long-lived authentication cookies
+  </Card>
+</CardGroup>
+
+## How Authentication Works
+
+The authentication flow follows OAuth 2.0 standards with additional domain verification:
+
+<Steps>
+  <Step title="User initiates login">
+    Navigate to the login page and click "Sign in with Google"
+  </Step>
+  
+  <Step title="Google OAuth flow">
+    You're redirected to Google's authentication page to authorize the application
+  </Step>
+  
+  <Step title="Domain verification">
+    After successful Google authentication, the system verifies your email domain against the allowed list
+  </Step>
+  
+  <Step title="Account creation or login">
+    If your domain is approved, the system either creates a new account or logs you into your existing account
+  </Step>
+  
+  <Step title="JWT token issued">
+    A secure JWT token is generated and stored in an HTTP-only cookie
+  </Step>
+  
+  <Step title="Redirect to dashboard">
+    You're redirected to the application dashboard, ready to manage links
+  </Step>
+</Steps>
+
+## Domain Restriction
+
+Macondo Link Manager restricts access to specific email domains to ensure only authorized organization members can use the platform.
+
+### Allowed Domains
+
+By default, the following domains are permitted:
+- `macondopropaganda.com`
+- `macondo.com.uy`
+
+<Warning>
+  If you attempt to log in with an email from a non-approved domain, you'll see an error message and be redirected back to the login page with a `DOMAIN_NOT_ALLOWED` error.
+</Warning>
+
+### Domain Validation Process
+
+The system extracts the domain from your Google email address and checks it against the allowed domains list. This happens **after** Google authentication but **before** account creation.
+
+```typescript
+// Example domain extraction
+email: "user@macondopropaganda.com"
+  ↓
+domain: "macondopropaganda.com"
+  ↓
+validation: ✓ ALLOWED
+```
+
+## JWT Cookie Mechanism
+
+Authentication tokens are stored as secure HTTP-only cookies, providing protection against XSS attacks while maintaining user sessions.
+
+### Cookie Properties
+
+| Property | Value | Description |
+|----------|-------|-------------|
+| **Name** | `macondo.token` | Cookie identifier |
+| **Max Age** | 7 days | Token expiration time |
+| **HTTP Only** | `true` | Prevents JavaScript access |
+| **Secure** | `true` | Requires HTTPS connection |
+| **SameSite** | `none` | Allows cross-site requests |
+| **Path** | `/` | Valid for entire application |
+
+### Token Contents
+
+The JWT payload includes essential user information:
+
+```json
+{
+  "sub": "user-uuid",
+  "name": "User Full Name",
+  "email": "user@macondopropaganda.com",
+  "avatarUrl": "https://...",
+  "exp": 1234567890
+}
+```
+
+<Note>
+  The `sub` (subject) field contains the user's unique identifier and is used throughout the application to associate resources with users.
+</Note>
+
+## Login Flow
+
+### Starting Authentication
+
+To begin the authentication process, users navigate to:
+
+```
+GET /auth/google
+```
+
+This endpoint initiates the OAuth 2.0 authorization code flow with Google.
+
+### OAuth Scopes
+
+The application requests the following Google OAuth scopes:
+- `email` - Access to user's email address
+- `profile` - Access to basic profile information (name, picture)
+
+### Callback Handling
+
+After Google authentication, users are redirected to:
+
+```
+GET /auth/google/callback
+```
+
+This endpoint:
+1. Exchanges the authorization code for an access token
+2. Fetches user information from Google's API
+3. Validates the email domain
+4. Creates or retrieves the user account
+5. Generates a JWT token
+6. Sets the authentication cookie
+7. Redirects to the frontend application
+
+## Logout
+
+Users can log out by sending a POST request to the logout endpoint:
+
+```
+POST /auth/logout
+```
+
+### Logout Process
+
+<Steps>
+  <Step title="Clear authentication cookie">
+    The server removes the `macondo.token` cookie from the user's browser
+  </Step>
+  
+  <Step title="Session termination">
+    The user's session is immediately terminated
+  </Step>
+  
+  <Step title="Confirmation response">
+    The server returns a success message confirming logout
+  </Step>
+</Steps>
+
+### Response Example
+
+```json
+{
+  "code": "LOGOUT_SUCCESS",
+  "message": "Logout realizado com sucesso."
+}
+```
+
+## Security Features
+
+<CardGroup cols={2}>
+  <Card title="HTTP-Only Cookies" icon="cookie">
+    Prevents XSS attacks by making tokens inaccessible to JavaScript
+  </Card>
+  
+  <Card title="Secure Flag" icon="shield-check">
+    Requires HTTPS, preventing token transmission over insecure connections
+  </Card>
+  
+  <Card title="Domain Whitelist" icon="list-check">
+    Restricts access to approved organizational domains only
+  </Card>
+  
+  <Card title="Token Expiration" icon="hourglass">
+    7-day token lifetime ensures regular re-authentication
+  </Card>
+</CardGroup>
+
+## Error Handling
+
+### Domain Not Allowed
+
+When a user from a non-approved domain attempts to log in:
+
+```
+Redirect to: {FRONTEND_URL}/?error=DOMAIN_NOT_ALLOWED
+```
+
+The frontend displays an appropriate error message.
+
+### Authentication Failures
+
+For unexpected errors during authentication:
+- The error is logged on the server with full details
+- The user receives a generic error message
+- No sensitive information is exposed to the client
+
+<Tip>
+  All authentication events are logged, including successful logins, failed domain validations, and logout actions. This provides an audit trail for security monitoring.
+</Tip>
+
+## Protected Routes
+
+Once authenticated, the JWT token is automatically included in requests via the cookie. Protected API endpoints verify the token using the `authHook` middleware.
+
+### Automatic Token Verification
+
+All routes marked with `onRequest: [authHook]` require valid authentication:
+
+- `/links/*` - Link management
+- `/clients/*` - Client management
+- `/campaigns/*` - Campaign management
+- `/dashboard/*` - Analytics and dashboards
+
+<Note>
+  If a token is expired or invalid, the server returns a 401 Unauthorized response, prompting the user to log in again.
+</Note>

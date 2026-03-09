@@ -1,0 +1,514 @@
+---
+title: 'Links'
+description: 'Manage shortened links with full CRUD operations and analytics'
+---
+
+## Overview
+
+The Links API allows you to create, retrieve, update, and delete shortened links. Each link can be associated with a client and optionally with a campaign. Links support tagging for organization and provide detailed analytics.
+
+<Note>
+  All endpoints require authentication via Bearer token in the Authorization header.
+</Note>
+
+---
+
+## Create Link
+
+<api method="POST" endpoint="/links">
+  Creates a new shortened link.
+</api>
+
+### Request Body
+
+<ParamField path="originalUrl" type="string" required>
+  The full URL to be shortened. Must be a valid URL format.
+</ParamField>
+
+<ParamField path="clientId" type="string" required>
+  UUID of the client this link belongs to. Client must exist in the system.
+</ParamField>
+
+<ParamField path="campaignId" type="string">
+  UUID of the campaign to associate this link with. Optional, can be null.
+</ParamField>
+
+<ParamField path="tags" type="array">
+  Array of tag names (strings) to organize the link. Optional.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique identifier (UUID) of the created link.
+</ResponseField>
+
+<ResponseField name="originalUrl" type="string">
+  The original URL that was shortened.
+</ResponseField>
+
+<ResponseField name="shortCode" type="string">
+  The generated short code for accessing the link.
+</ResponseField>
+
+<ResponseField name="userId" type="string">
+  UUID of the user who created the link.
+</ResponseField>
+
+<ResponseField name="clientId" type="string">
+  UUID of the associated client.
+</ResponseField>
+
+<ResponseField name="campaignId" type="string | null">
+  UUID of the associated campaign, or null if not associated.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of creation.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp of last update.
+</ResponseField>
+
+<ResponseField name="client" type="object">
+  Client information object.
+  <Expandable title="properties">
+    <ResponseField name="name" type="string">
+      Name of the client.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="campaign" type="object | null">
+  Campaign information object, or null if not associated.
+  <Expandable title="properties">
+    <ResponseField name="name" type="string">
+      Name of the campaign.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="_count" type="object">
+  Aggregated counts.
+  <Expandable title="properties">
+    <ResponseField name="clicks" type="number">
+      Total number of clicks on this link.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="tags" type="array">
+  Array of tag objects.
+  <Expandable title="properties">
+    <ResponseField name="id" type="string">
+      UUID of the tag.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Name of the tag.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.example.com/links \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "originalUrl": "https://example.com/very-long-url-path",
+    "clientId": "123e4567-e89b-12d3-a456-426614174000",
+    "campaignId": "987fcdeb-51a2-43d7-b890-123456789abc",
+    "tags": ["social", "instagram"]
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "originalUrl": "https://example.com/very-long-url-path",
+  "shortCode": "abc123",
+  "userId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "clientId": "123e4567-e89b-12d3-a456-426614174000",
+  "campaignId": "987fcdeb-51a2-43d7-b890-123456789abc",
+  "createdAt": "2026-03-09T10:30:00.000Z",
+  "updatedAt": "2026-03-09T10:30:00.000Z",
+  "client": {
+    "name": "Acme Corp"
+  },
+  "campaign": {
+    "name": "Spring 2026"
+  },
+  "_count": {
+    "clicks": 0
+  },
+  "tags": [
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "social"
+    },
+    {
+      "id": "b2c3d4e5-f678-9012-bcde-f12345678901",
+      "name": "instagram"
+    }
+  ]
+}
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Client not found.
+  ```json
+  {
+    "message": "Client not found"
+  }
+  ```
+</ResponseField>
+
+---
+
+## List Links
+
+<api method="GET" endpoint="/links">
+  Retrieves all links for the authenticated user with optional filters.
+</api>
+
+### Query Parameters
+
+<ParamField query="clientId" type="string">
+  Filter links by client UUID.
+</ParamField>
+
+<ParamField query="campaignId" type="string">
+  Filter links by campaign UUID.
+</ParamField>
+
+<ParamField query="search" type="string">
+  Search term to filter links (searches in URL and short code).
+</ParamField>
+
+### Response
+
+Returns an array of link objects with the same structure as the Create Link response.
+
+### Example Request
+
+```bash
+curl -X GET "https://api.example.com/links?clientId=123e4567-e89b-12d3-a456-426614174000&search=example" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "originalUrl": "https://example.com/page",
+    "shortCode": "abc123",
+    "userId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "clientId": "123e4567-e89b-12d3-a456-426614174000",
+    "campaignId": null,
+    "createdAt": "2026-03-09T10:30:00.000Z",
+    "updatedAt": "2026-03-09T10:30:00.000Z",
+    "client": {
+      "name": "Acme Corp"
+    },
+    "campaign": null,
+    "_count": {
+      "clicks": 42
+    },
+    "tags": []
+  }
+]
+```
+
+---
+
+## Get Link
+
+<api method="GET" endpoint="/links/:id">
+  Retrieves details of a specific link.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the link to retrieve.
+</ParamField>
+
+### Response
+
+Returns a single link object with the same structure as the Create Link response.
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/links/550e8400-e29b-41d4-a716-446655440000 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Link not found.
+  ```json
+  {
+    "message": "Link not found"
+  }
+  ```
+</ResponseField>
+
+---
+
+## Update Link
+
+<api method="PUT" endpoint="/links/:id">
+  Updates an existing link's properties.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the link to update.
+</ParamField>
+
+### Request Body
+
+<ParamField path="originalUrl" type="string">
+  Updated URL. Must be a valid URL format.
+</ParamField>
+
+<ParamField path="clientId" type="string">
+  Updated client UUID.
+</ParamField>
+
+<ParamField path="campaignId" type="string | null">
+  Updated campaign UUID. Set to null to remove campaign association.
+</ParamField>
+
+<ParamField path="tags" type="array">
+  Updated array of tag names (strings).
+</ParamField>
+
+<Note>
+  All fields are optional. Only provided fields will be updated.
+</Note>
+
+### Response
+
+Returns the updated link object with the same structure as the Create Link response.
+
+### Example Request
+
+```bash
+curl -X PUT https://api.example.com/links/550e8400-e29b-41d4-a716-446655440000 \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "originalUrl": "https://example.com/updated-url",
+    "tags": ["updated", "newTag"]
+  }'
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Link or client not found.
+  ```json
+  {
+    "message": "Link not found"
+  }
+  ```
+</ResponseField>
+
+---
+
+## Delete Link
+
+<api method="DELETE" endpoint="/links/:id">
+  Permanently deletes a link and all associated click data.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the link to delete.
+</ParamField>
+
+### Response
+
+Returns 204 No Content on success.
+
+### Example Request
+
+```bash
+curl -X DELETE https://api.example.com/links/550e8400-e29b-41d4-a716-446655440000 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Link not found.
+  ```json
+  {
+    "message": "Link not found"
+  }
+  ```
+</ResponseField>
+
+<Warning>
+  This operation is irreversible. All click analytics associated with this link will also be deleted.
+</Warning>
+
+---
+
+## Get Link Metrics
+
+<api method="GET" endpoint="/links/:id/metrics">
+  Retrieves detailed analytics for a specific link.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the link to get metrics for.
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="days" type="number">
+  Number of days to include in the metrics (1-365). Defaults to 30.
+</ParamField>
+
+### Response
+
+<ResponseField name="clicksByDate" type="array">
+  Click counts grouped by date.
+  <Expandable title="properties">
+    <ResponseField name="date" type="string">
+      Date in YYYY-MM-DD format.
+    </ResponseField>
+    <ResponseField name="count" type="number">
+      Number of clicks on that date.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topBrowsers" type="array">
+  Click counts grouped by browser.
+  <Expandable title="properties">
+    <ResponseField name="browser" type="string">
+      Browser name (e.g., "Chrome", "Firefox").
+    </ResponseField>
+    <ResponseField name="count" type="number">
+      Number of clicks from that browser.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topCountries" type="array">
+  Click counts grouped by country.
+  <Expandable title="properties">
+    <ResponseField name="country" type="string | null">
+      Country name or null if not detected.
+    </ResponseField>
+    <ResponseField name="count" type="number">
+      Number of clicks from that country.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topCities" type="array">
+  Click counts grouped by city.
+  <Expandable title="properties">
+    <ResponseField name="city" type="string | null">
+      City name or null if not detected.
+    </ResponseField>
+    <ResponseField name="count" type="number">
+      Number of clicks from that city.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET "https://api.example.com/links/550e8400-e29b-41d4-a716-446655440000/metrics?days=7" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "clicksByDate": [
+    {
+      "date": "2026-03-09",
+      "count": 15
+    },
+    {
+      "date": "2026-03-08",
+      "count": 23
+    }
+  ],
+  "topBrowsers": [
+    {
+      "browser": "Chrome",
+      "count": 85
+    },
+    {
+      "browser": "Safari",
+      "count": 42
+    },
+    {
+      "browser": "Firefox",
+      "count": 18
+    }
+  ],
+  "topCountries": [
+    {
+      "country": "United States",
+      "count": 95
+    },
+    {
+      "country": "United Kingdom",
+      "count": 32
+    },
+    {
+      "country": null,
+      "count": 8
+    }
+  ],
+  "topCities": [
+    {
+      "city": "New York",
+      "count": 45
+    },
+    {
+      "city": "London",
+      "count": 28
+    },
+    {
+      "city": null,
+      "count": 12
+    }
+  ]
+}
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Link not found.
+  ```json
+  {
+    "message": "Link not found"
+  }
+  ```
+</ResponseField>

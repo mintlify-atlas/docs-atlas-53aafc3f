@@ -1,0 +1,429 @@
+---
+title: 'Dashboard'
+description: 'Aggregated analytics and overview metrics for links, clients, and campaigns'
+---
+
+## Overview
+
+The Dashboard API provides aggregated analytics and metrics across your entire link portfolio or filtered by client or campaign. These endpoints return summary data optimized for dashboard views.
+
+<Note>
+  All endpoints require authentication via Bearer token in the Authorization header.
+</Note>
+
+---
+
+## Get Overview
+
+<api method="GET" endpoint="/dashboard/overview">
+  Retrieves aggregated metrics for all links belonging to the authenticated user (last 30 days).
+</api>
+
+### Response
+
+<ResponseField name="summary" type="object">
+  High-level summary metrics.
+  <Expandable title="properties">
+    <ResponseField name="totalClicks" type="number">
+      Total number of clicks across all links in the period.
+    </ResponseField>
+    <ResponseField name="activeLinks" type="number">
+      Number of links that received at least one click in the period.
+    </ResponseField>
+    <ResponseField name="period" type="string">
+      Description of the time period (e.g., "Last 30 days").
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="charts" type="object">
+  Detailed breakdown data for charts.
+  <Expandable title="properties">
+    <ResponseField name="clicksByDate" type="array">
+      Click counts grouped by date.
+      <Expandable title="items">
+        <ResponseField name="date" type="string">
+          Date in YYYY-MM-DD format.
+        </ResponseField>
+        <ResponseField name="count" type="number">
+          Number of clicks on that date.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="topBrowsers" type="array">
+      Click counts grouped by browser.
+      <Expandable title="items">
+        <ResponseField name="browser" type="string">
+          Browser name (e.g., "Chrome", "Firefox").
+        </ResponseField>
+        <ResponseField name="count" type="number">
+          Number of clicks from that browser.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="topCountries" type="array">
+      Click counts grouped by country.
+      <Expandable title="items">
+        <ResponseField name="country" type="string | null">
+          Country name or null if not detected.
+        </ResponseField>
+        <ResponseField name="count" type="number">
+          Number of clicks from that country.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="topCities" type="array">
+      Click counts grouped by city.
+      <Expandable title="items">
+        <ResponseField name="city" type="string | null">
+          City name or null if not detected.
+        </ResponseField>
+        <ResponseField name="count" type="number">
+          Number of clicks from that city.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="meta" type="object">
+  Metadata about the response.
+  <Expandable title="properties">
+    <ResponseField name="hasData" type="boolean">
+      Whether any click data exists for the period.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/dashboard/overview \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "summary": {
+    "totalClicks": 1547,
+    "activeLinks": 42,
+    "period": "Last 30 days"
+  },
+  "charts": {
+    "clicksByDate": [
+      {
+        "date": "2026-03-09",
+        "count": 67
+      },
+      {
+        "date": "2026-03-08",
+        "count": 54
+      }
+    ],
+    "topBrowsers": [
+      {
+        "browser": "Chrome",
+        "count": 892
+      },
+      {
+        "browser": "Safari",
+        "count": 431
+      },
+      {
+        "browser": "Firefox",
+        "count": 224
+      }
+    ],
+    "topCountries": [
+      {
+        "country": "United States",
+        "count": 745
+      },
+      {
+        "country": "United Kingdom",
+        "count": 298
+      },
+      {
+        "country": "Canada",
+        "count": 187
+      }
+    ],
+    "topCities": [
+      {
+        "city": "New York",
+        "count": 312
+      },
+      {
+        "city": "London",
+        "count": 245
+      },
+      {
+        "city": "Toronto",
+        "count": 178
+      }
+    ]
+  },
+  "meta": {
+    "hasData": true
+  }
+}
+```
+
+---
+
+## Get Top Clients
+
+<api method="GET" endpoint="/dashboard/top-clients">
+  Retrieves the top 5 clients ranked by total clicks.
+</api>
+
+### Response
+
+Returns an array of client objects sorted by click count in descending order.
+
+<ResponseField name="name" type="string">
+  Name of the client.
+</ResponseField>
+
+<ResponseField name="clicks" type="number">
+  Total number of clicks for all links associated with this client.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/dashboard/top-clients \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+[
+  {
+    "name": "Acme Corp",
+    "clicks": 5432
+  },
+  {
+    "name": "Tech Startup Inc",
+    "clicks": 3210
+  },
+  {
+    "name": "Retail Brand Ltd",
+    "clicks": 2876
+  },
+  {
+    "name": "Services Co",
+    "clicks": 1954
+  },
+  {
+    "name": "Media Group",
+    "clicks": 1432
+  }
+]
+```
+
+---
+
+## Get Client Overview
+
+<api method="GET" endpoint="/dashboard/clients/:clientId/overview">
+  Retrieves aggregated metrics for all links belonging to a specific client (last 30 days).
+</api>
+
+### Path Parameters
+
+<ParamField path="clientId" type="string" required>
+  UUID of the client to get metrics for.
+</ParamField>
+
+### Response
+
+Returns the same structure as the Get Overview endpoint, but filtered to the specified client.
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/dashboard/clients/123e4567-e89b-12d3-a456-426614174000/overview \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "summary": {
+    "totalClicks": 432,
+    "activeLinks": 15,
+    "period": "Last 30 days"
+  },
+  "charts": {
+    "clicksByDate": [
+      {
+        "date": "2026-03-09",
+        "count": 18
+      },
+      {
+        "date": "2026-03-08",
+        "count": 15
+      }
+    ],
+    "topBrowsers": [
+      {
+        "browser": "Chrome",
+        "count": 245
+      },
+      {
+        "browser": "Safari",
+        "count": 132
+      },
+      {
+        "browser": "Firefox",
+        "count": 55
+      }
+    ],
+    "topCountries": [
+      {
+        "country": "United States",
+        "count": 312
+      },
+      {
+        "country": "Canada",
+        "count": 87
+      },
+      {
+        "country": "United Kingdom",
+        "count": 33
+      }
+    ],
+    "topCities": [
+      {
+        "city": "New York",
+        "count": 145
+      },
+      {
+        "city": "Los Angeles",
+        "count": 89
+      },
+      {
+        "city": "Toronto",
+        "count": 76
+      }
+    ]
+  },
+  "meta": {
+    "hasData": true
+  }
+}
+```
+
+---
+
+## Get Campaign Overview
+
+<api method="GET" endpoint="/dashboard/campaigns/:campaignId/overview">
+  Retrieves aggregated metrics for all links belonging to a specific campaign (last 30 days).
+</api>
+
+### Path Parameters
+
+<ParamField path="campaignId" type="string" required>
+  UUID of the campaign to get metrics for.
+</ParamField>
+
+### Response
+
+Returns the same structure as the Get Overview endpoint, but filtered to the specified campaign.
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/dashboard/campaigns/987fcdeb-51a2-43d7-b890-123456789abc/overview \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "summary": {
+    "totalClicks": 287,
+    "activeLinks": 8,
+    "period": "Last 30 days"
+  },
+  "charts": {
+    "clicksByDate": [
+      {
+        "date": "2026-03-09",
+        "count": 12
+      },
+      {
+        "date": "2026-03-08",
+        "count": 9
+      }
+    ],
+    "topBrowsers": [
+      {
+        "browser": "Chrome",
+        "count": 167
+      },
+      {
+        "browser": "Safari",
+        "count": 78
+      },
+      {
+        "browser": "Edge",
+        "count": 42
+      }
+    ],
+    "topCountries": [
+      {
+        "country": "United States",
+        "count": 198
+      },
+      {
+        "country": "United Kingdom",
+        "count": 54
+      },
+      {
+        "country": "Australia",
+        "count": 35
+      }
+    ],
+    "topCities": [
+      {
+        "city": "San Francisco",
+        "count": 87
+      },
+      {
+        "city": "London",
+        "count": 45
+      },
+      {
+        "city": "Sydney",
+        "count": 32
+      }
+    ]
+  },
+  "meta": {
+    "hasData": true
+  }
+}
+```
+
+### Error Responses
+
+<ResponseField name="403" type="object">
+  User does not have access to this campaign.
+  ```json
+  {
+    "message": "You do not have permission to access this campaign"
+  }
+  ```
+</ResponseField>
+
+<Note>
+  The campaign overview endpoint verifies that the authenticated user has access to links in the specified campaign before returning data.
+</Note>

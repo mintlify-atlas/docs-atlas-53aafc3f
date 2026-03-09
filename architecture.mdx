@@ -1,0 +1,573 @@
+---
+title: 'Architecture'
+description: 'Understand the system design, domain model, and technical stack of Macondo Link Manager'
+---
+
+## Overview
+
+Macondo Link Manager is built with a **domain-driven architecture** where the backend serves as the single source of truth and the frontend acts as a declarative consumer. This design ensures consistency, predictability, and scalability.
+
+The project is organized as a **monorepo** containing:
+- **Backend (API)**: Node.js + Fastify + Prisma
+- **Frontend (Web)**: Next.js 14 with App Router
+
+```
+/
+├── api/        # Backend (Fastify + Prisma)
+│   ├── src/
+│   ├── prisma/
+│   └── Dockerfile
+│
+├── web/        # Frontend (Next.js 14 + App Router)
+│   ├── src/
+│   └── next.config.ts
+│
+└── README.md
+```
+
+## Domain Model
+
+The system follows a hierarchical domain structure:
+
+```
+Client
+ └── Campaign
+      └── Link
+           ├── Tags (many-to-many)
+           └── Clicks
+```
+
+### Entities
+
+<AccordionGroup>
+  <Accordion title="Client" icon="building">
+    Represents an agency client. Clients own campaigns and links.
+
+    **Relationships:**
+    - Has many `Campaign`s (one-to-many)
+    - Has many `Link`s (one-to-many)
+
+    **Cascade behavior:**
+    - Deleting a client deletes all associated campaigns and links
+  </Accordion>
+
+  <Accordion title="Campaign" icon="bullhorn">
+    Represents a marketing campaign associated with a client.
+
+    **Relationships:**
+    - Belongs to one `Client` (many-to-one)
+    - Has many `Link`s (one-to-many)
+
+    **Cascade behavior:**
+    - Deleting a campaign sets `campaignId` to NULL on associated links (SetNull)
+  </Accordion>
+
+  <Accordion title="Link" icon="link">
+    The core entity representing a shortened link.
+
+    **Properties:**
+    - `originalUrl`: The long URL to redirect to
+    - `shortCode`: Unique identifier for the shortened link
+    - `userId`: Creator of the link
+    - `clientId`: Associated client
+    - `campaignId`: Associated campaign (optional)
+
+    **Relationships:**
+    - Belongs to one `User`
+    - Belongs to one `Client`
+    - Belongs to one `Campaign` (optional)
+    - Has many `Tag`s (many-to-many via LinkTag)
+    - Has many `Click`s (one-to-many)
+
+    <Info>
+      Links are **global to the organization**, not owned exclusively by campaigns. A link can exist without a campaign.
+    </Info>
+  </Accordion>
+
+  <Accordion title="Tag" icon="tag">
+    Categorization labels that can be applied to links.
+
+    **Relationships:**
+    - Has many `Link`s (many-to-many via LinkTag)
+
+    **Behavior:**
+    - Tags are sent as `string[]` (array of names)
+    - Non-existent tags are created automatically
+    - Updates replace the entire tag set transactionally
+    - No duplicate tags or orphaned relationships
+  </Accordion>
+
+  <Accordion title="Click" icon="mouse-pointer">
+    Records each click event on a shortened link.
+
+    **Properties:**
+    - `timestamp`: When the click occurred
+    - `ipAddress`: IP address of the visitor
+    - `userAgent`: Browser/device information
+    - `country`: Determined via GeoIP
+    - `city`: Determined via GeoIP
+    - `isBot`: Whether the click is from a bot
+    - `botReason`: Explanation if detected as bot
+
+    <Warning>
+      Bot detection occurs at **write-time**, not read-time. The `isBot` field is persisted, ensuring metrics remain consistent.
+    </Warning>
+  </Accordion>
+</AccordionGroup>
+
+## Database Schema
+
+The platform uses **PostgreSQL** with **Prisma ORM**. Below is the complete schema:
+
+```prisma
+// User model - Agency employees
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  avatarUrl String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  links Link[]
+
+  @@map("users")
+}
+
+// Client model - Agency clients
+model Client {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  links     Link[]
+  campaigns Campaign[]
+
+  @@map("clients")
+}
+
+// Campaign model - Marketing campaigns
+model Campaign {
+  id        String   @id @default(uuid())
+  name      String
+  clientId  String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  links  Link[]
+
+  @@map("campaigns")
+}
+
+// Tag model - Link categorization
+model Tag {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  links LinkTag[]
+
+  @@map("tags")
+}
+
+// Link model - Shortened links
+model Link {
+  id          String   @id @default(uuid())
+  originalUrl String   @map("original_url") @db.Text
+  shortCode   String   @unique @map("short_code")
+  userId      String   @map("user_id")
+  clientId    String   @map("client_id")
+  campaignId  String?  @map("campaign_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  tags   LinkTag[]
+  clicks Click[]
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([campaignId])
+  @@map("links")
+}
+
+// LinkTag model - Many-to-many junction table
+model LinkTag {
+  linkId     String   @map("link_id")
+  tagId      String   @map("tag_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  link Link @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, tagId])
+  @@index([tagId])
+  @@map("link_tags")
+}
+
+// Click model - Click tracking
+model Click {
+  id        String   @id @default(uuid())
+  linkId    String   @map("link_id")
+  timestamp DateTime @default(now())
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent") @db.Text
+  country   String?
+  city      String?
+  isBot     Boolean  @default(false)
+  botReason String?  @map("bot_reason")
+
+  link Link @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId])
+  @@index([timestamp])
+  @@map("clicks")
+}
+```
+
+### Key Schema Features
+
+- **UUIDs** for all primary keys
+- **Cascade deletes** for maintaining referential integrity
+- **Indexes** on foreign keys and timestamp columns for query performance
+- **Text fields** for potentially long content (URLs, user agents)
+- **Optional fields** marked with `?` for flexible data capture
+
+## Technology Stack
+
+### Backend (API)
+
+<CardGroup cols={2}>
+  <Card title="Fastify" icon="bolt">
+    High-performance web framework with schema validation and plugin architecture
+  </Card>
+  <Card title="Prisma" icon="database">
+    Type-safe ORM for PostgreSQL with migrations and query builder
+  </Card>
+  <Card title="Zod" icon="shield-check">
+    Runtime schema validation for API inputs and outputs
+  </Card>
+  <Card title="JWT" icon="key">
+    Secure authentication with JSON Web Tokens stored in httpOnly cookies
+  </Card>
+</CardGroup>
+
+**Key Backend Dependencies:**
+```json
+{
+  "fastify": "^5.0.0",
+  "@prisma/client": "^6.0.0",
+  "@fastify/jwt": "^10.0.0",
+  "@fastify/oauth2": "^8.1.2",
+  "@fastify/swagger": "^9.5.2",
+  "zod": "^4.1.12",
+  "geoip-lite": "^1.4.10",
+  "maxmind": "^5.0.3"
+}
+```
+
+### Frontend (Web)
+
+<CardGroup cols={2}>
+  <Card title="Next.js 14" icon="react">
+    React framework with App Router for server components and routing
+  </Card>
+  <Card title="TanStack Query" icon="arrows-rotate">
+    Powerful data fetching, caching, and state management
+  </Card>
+  <Card title="shadcn/ui" icon="palette">
+    Beautifully designed components built with Radix UI and Tailwind
+  </Card>
+  <Card title="React Hook Form" icon="file-lines">
+    Performant forms with Zod validation
+  </Card>
+</CardGroup>
+
+**Key Frontend Dependencies:**
+```json
+{
+  "next": "^14.2.5",
+  "react": "^18.3.1",
+  "@tanstack/react-query": "^5.90.11",
+  "axios": "^1.13.2",
+  "react-hook-form": "^7.68.0",
+  "zod": "^4.1.13",
+  "tailwindcss": "^4",
+  "recharts": "^2.15.4"
+}
+```
+
+### Infrastructure
+
+- **Vercel**: Frontend hosting with edge network and automatic deployments
+- **Railway**: Backend API and PostgreSQL database hosting
+- **Docker**: Containerization for local development and deployment
+- **Custom Domains**: Production URLs at `mcd.ppg.br`
+
+## Architectural Principles
+
+The system follows these core principles:
+
+<AccordionGroup>
+  <Accordion title="Backend as Single Source of Truth">
+    - All business logic resides in the backend
+    - Frontend never performs domain calculations
+    - API returns complete, ready-to-render data models
+    - State management is simplified on the client
+  </Accordion>
+
+  <Accordion title="Persistent State Over Heuristics">
+    - Metrics use persisted state (e.g., `isBot` field)
+    - No runtime calculations or heuristics for critical data
+    - Aggregations are computed by the backend
+    - Historical data remains consistent over time
+  </Accordion>
+
+  <Accordion title="Transactional Operations">
+    - Critical operations use database transactions
+    - Tag updates replace the entire set atomically
+    - No partial states or race conditions
+    - Cascade deletes maintain referential integrity
+  </Accordion>
+
+  <Accordion title="Global Link Ownership">
+    - Links are global to the organization
+    - Links can exist without campaigns
+    - Metrics aggregate across the entire organization
+    - Flexible association with clients and campaigns
+  </Accordion>
+
+  <Accordion title="Symmetric Create and Update">
+    - Create and Update operations follow the same contract
+    - Same validation rules apply to both
+    - Predictable API behavior
+    - Easier client implementation
+  </Accordion>
+</AccordionGroup>
+
+## Backend Responsibilities
+
+The backend handles:
+
+1. **Authentication & Authorization**
+   - Google OAuth integration
+   - Domain-based access control
+   - JWT token generation and validation
+
+2. **Data Aggregation**
+   - Count campaigns per client
+   - Count links per client and campaign
+   - Calculate click metrics (by date, browser, country, city)
+   - Filter bot traffic
+
+3. **Business Logic**
+   - URL shortening and validation
+   - Tag management (create, associate, sync)
+   - QR code generation
+   - Bot detection at write-time
+
+4. **Data Persistence**
+   - CRUD operations for all entities
+   - Transaction management
+   - Database migrations
+   - Referential integrity
+
+## Frontend Responsibilities
+
+The frontend handles:
+
+1. **User Interface**
+   - Responsive design with Tailwind CSS
+   - Component composition with shadcn/ui
+   - Dark/light theme support
+
+2. **Data Fetching & Caching**
+   - TanStack Query for server state
+   - Optimistic updates
+   - Cache invalidation
+   - Loading and error states
+
+3. **Form Management**
+   - React Hook Form for performance
+   - Zod schema validation
+   - Client-side validation feedback
+
+4. **Routing & Navigation**
+   - Next.js App Router
+   - Dynamic routes for clients, campaigns, links
+   - Server components where applicable
+
+<Note>
+  The frontend **never** performs domain calculations like counting, filtering, or aggregating. It only displays data provided by the backend.
+</Note>
+
+## Data Flow
+
+Here's how data flows through the system:
+
+### Link Creation Flow
+
+1. User submits form in frontend
+2. Frontend validates with Zod schema
+3. POST request sent to `/api/links`
+4. Backend validates with Zod
+5. Backend creates link record
+6. Backend associates tags (creates new ones if needed)
+7. Backend returns complete link object with tags
+8. Frontend updates cache and displays success
+
+### Click Tracking Flow
+
+1. User visits shortened link (`https://li.mcd.ppg.br/{shortCode}`)
+2. Backend receives redirect request
+3. Backend extracts IP, user agent
+4. Backend performs bot detection
+5. Backend determines country/city via GeoIP
+6. Backend creates click record with `isBot` flag
+7. Backend redirects to original URL
+8. Metrics queries only count clicks where `isBot = false`
+
+### Dashboard Metrics Flow
+
+1. Frontend requests dashboard data
+2. Backend queries database with joins and aggregations
+3. Backend filters out bot clicks
+4. Backend groups by date, browser, country, city
+5. Backend returns structured metrics
+6. Frontend renders charts using Recharts
+7. TanStack Query caches result
+
+## Authentication Flow
+
+```mermaid
+sequenceDiagram
+    User->>Frontend: Click "Login with Google"
+    Frontend->>API: Redirect to /auth/google
+    API->>Google: OAuth authorization request
+    Google->>User: Login and consent
+    User->>Google: Approve
+    Google->>API: Authorization code
+    API->>Google: Exchange code for tokens
+    Google->>API: Access token + user info
+    API->>Database: Find or create user
+    API->>API: Generate JWT
+    API->>Frontend: Set httpOnly cookie + redirect
+    Frontend->>API: Subsequent requests include JWT cookie
+```
+
+<Info>
+  JWTs are stored in **httpOnly cookies** to prevent XSS attacks. The frontend never accesses the token directly.
+</Info>
+
+## Read Models
+
+The backend provides optimized read models for list views:
+
+**Client List:**
+```typescript
+{
+  id: string
+  name: string
+  campaignCount: number  // Aggregated by backend
+  linkCount: number      // Aggregated by backend
+  createdAt: string
+}
+```
+
+**Campaign List:**
+```typescript
+{
+  id: string
+  name: string
+  clientId: string
+  clientName: string     // Joined by backend
+  linkCount: number      // Aggregated by backend
+  createdAt: string
+}
+```
+
+**Link List:**
+```typescript
+{
+  id: string
+  originalUrl: string
+  shortCode: string
+  clientId: string
+  campaignId: string | null
+  tags: { id: string; name: string }[]  // Joined by backend
+  clickCount: number     // Aggregated by backend
+  createdAt: string
+}
+```
+
+<Tip>
+  These read models eliminate the need for frontend calculations and ensure consistent data representation across all views.
+</Tip>
+
+## Scalability Considerations
+
+### Database
+
+- Indexed foreign keys for fast joins
+- Indexed timestamps for time-based queries
+- Partitioning strategy for clicks table (future)
+- Connection pooling via Prisma
+
+### API
+
+- Fastify's high-performance event loop
+- Stateless design for horizontal scaling
+- Swagger documentation for API discovery
+- Health check endpoint for monitoring
+
+### Frontend
+
+- Static generation where possible
+- Server components to reduce client JS
+- Code splitting via Next.js
+- TanStack Query caching to reduce API calls
+
+## Monitoring & Health
+
+The API provides a health check endpoint:
+
+```bash
+GET /health
+```
+
+**Response:**
+```json
+{
+  "status": "ok",
+  "dbConnection": "healthy"
+}
+```
+
+Use this endpoint for:
+- Container health checks
+- Load balancer probes
+- Uptime monitoring
+- CI/CD pipeline validation
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore all available endpoints
+  </Card>
+  <Card title="Core Features" icon="sparkles" href="/features/links">
+    Learn about link management and features
+  </Card>
+  <Card title="Database Guide" icon="database" href="/guides/database">
+    Manage schema changes with Prisma
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy to production environments
+  </Card>
+</CardGroup>

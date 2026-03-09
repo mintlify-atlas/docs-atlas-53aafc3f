@@ -1,0 +1,305 @@
+---
+title: 'Clients'
+description: 'Manage client entities for organizing links and campaigns'
+---
+
+## Overview
+
+Clients are global entities in the agency system. They represent organizations or brands for which you manage links and campaigns. All authenticated users can access client endpoints.
+
+<Note>
+  All endpoints require authentication via Bearer token in the Authorization header.
+</Note>
+
+---
+
+## List Clients
+
+<api method="GET" endpoint="/clients">
+  Retrieves all clients in the agency with aggregated counts.
+</api>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique identifier (UUID) of the client.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Name of the client.
+</ResponseField>
+
+<ResponseField name="campaignsCount" type="number">
+  Number of campaigns associated with this client.
+</ResponseField>
+
+<ResponseField name="linksCount" type="number">
+  Number of links associated with this client.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of creation.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/clients \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+[
+  {
+    "id": "123e4567-e89b-12d3-a456-426614174000",
+    "name": "Acme Corp",
+    "campaignsCount": 5,
+    "linksCount": 127,
+    "createdAt": "2026-01-15T08:00:00.000Z"
+  },
+  {
+    "id": "234e5678-e89b-12d3-a456-426614174111",
+    "name": "Tech Startup Inc",
+    "campaignsCount": 3,
+    "linksCount": 64,
+    "createdAt": "2026-02-01T10:30:00.000Z"
+  }
+]
+```
+
+---
+
+## Create Client
+
+<api method="POST" endpoint="/clients">
+  Creates a new client in the system.
+</api>
+
+### Request Body
+
+<ParamField path="name" type="string" required>
+  Name of the client. Must be at least 3 characters long and unique.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique identifier (UUID) of the created client.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Name of the client.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of creation.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp of last update.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X POST https://api.example.com/clients \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "New Client Inc"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "id": "345e6789-e89b-12d3-a456-426614174222",
+  "name": "New Client Inc",
+  "createdAt": "2026-03-09T10:30:00.000Z",
+  "updatedAt": "2026-03-09T10:30:00.000Z"
+}
+```
+
+### Error Responses
+
+<ResponseField name="409" type="object">
+  Client with this name already exists.
+  ```json
+  {
+    "message": "Client already exists"
+  }
+  ```
+</ResponseField>
+
+---
+
+## Get Client
+
+<api method="GET" endpoint="/clients/:id">
+  Retrieves details of a specific client.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to retrieve.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  Unique identifier (UUID) of the client.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Name of the client.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of creation.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp of last update.
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/clients/123e4567-e89b-12d3-a456-426614174000 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "name": "Acme Corp",
+  "createdAt": "2026-01-15T08:00:00.000Z",
+  "updatedAt": "2026-01-15T08:00:00.000Z"
+}
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Client not found.
+  ```json
+  {
+    "message": "Client not found"
+  }
+  ```
+</ResponseField>
+
+---
+
+## Update Client
+
+<api method="PUT" endpoint="/clients/:id">
+  Updates a client's information.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to update.
+</ParamField>
+
+### Request Body
+
+<ParamField path="name" type="string" required>
+  Updated name for the client. Must be at least 3 characters long and unique.
+</ParamField>
+
+### Response
+
+Returns the updated client object with the same structure as the Get Client response.
+
+### Example Request
+
+```bash
+curl -X PUT https://api.example.com/clients/123e4567-e89b-12d3-a456-426614174000 \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Acme Corporation"
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "name": "Acme Corporation",
+  "createdAt": "2026-01-15T08:00:00.000Z",
+  "updatedAt": "2026-03-09T10:30:00.000Z"
+}
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Client not found.
+  ```json
+  {
+    "message": "Client not found"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="409" type="object">
+  Another client with this name already exists.
+  ```json
+  {
+    "message": "Client already exists"
+  }
+  ```
+</ResponseField>
+
+---
+
+## Delete Client
+
+<api method="DELETE" endpoint="/clients/:id">
+  Permanently deletes a client and all associated data.
+</api>
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to delete.
+</ParamField>
+
+### Response
+
+Returns 204 No Content on success.
+
+### Example Request
+
+```bash
+curl -X DELETE https://api.example.com/clients/123e4567-e89b-12d3-a456-426614174000 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Error Responses
+
+<ResponseField name="404" type="object">
+  Client not found.
+  ```json
+  {
+    "message": "Client not found"
+  }
+  ```
+</ResponseField>
+
+<Warning>
+  This operation is irreversible. Deleting a client will also permanently delete:
+  - All campaigns associated with the client
+  - All links associated with the client
+  - All click analytics for those links
+</Warning>

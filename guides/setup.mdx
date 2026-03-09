@@ -1,0 +1,452 @@
+---
+title: Development Setup
+description: Complete guide to setting up your local development environment for Macondo Link Manager
+---
+
+This guide will walk you through setting up the Macondo Link Manager development environment on your local machine.
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+- **Node.js** 20 or higher (specified in engines)
+- **Docker** and Docker Compose
+- **Git** for version control
+- **npm** package manager
+
+<Warning>
+The project requires Node.js version 20 or higher. Check your version with `node --version`.
+</Warning>
+
+## Architecture Overview
+
+Macondo Link Manager is organized as a **monorepo** containing:
+
+- **`/api`** - Backend (Fastify + Prisma + PostgreSQL)
+- **`/web`** - Frontend (Next.js 14 with App Router)
+
+## Quick Start with Docker
+
+The easiest way to get started is using Docker Compose, which sets up both the database and API automatically.
+
+<Steps>
+
+### Clone the repository
+
+```bash
+git clone <repository-url>
+cd macondo-link-manager
+```
+
+### Configure environment variables
+
+Copy the example environment file and configure it:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your configuration:
+
+```bash .env
+# Postgres
+POSTGRES_DB=macondo_links
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=your_secure_password
+DATABASE_URL=postgresql://postgres:your_secure_password@postgres:5432/macondo_links
+
+# API Base URL
+BASE_URL=http://localhost:3333
+
+# Google OAuth
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+
+# JWT Secret
+JWT_SECRET=generate_a_random_string_here
+
+# Frontend URL
+FRONTEND_URL=http://localhost:3000
+
+# Environment
+NODE_ENV=development
+NODE_VERSION=20
+PORT=3333
+```
+
+<Warning>
+Never commit the `.env` file to version control. Always use `.env.example` as a template.
+</Warning>
+
+### Start the services
+
+Build and start all services with Docker Compose:
+
+```bash
+docker-compose up --build
+```
+
+This will:
+- Start PostgreSQL on port `5432`
+- Start the API on port `3333`
+- Expose Prisma Studio on port `5555`
+- Run database migrations automatically
+- Generate Prisma Client
+
+### Verify the setup
+
+Check that the API is running:
+
+```bash
+curl http://localhost:3333/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "dbConnection": "healthy"
+}
+```
+
+</Steps>
+
+## Manual Setup (Without Docker)
+
+If you prefer to run services individually:
+
+<Steps>
+
+### Install PostgreSQL
+
+Install PostgreSQL 15 locally and create a database:
+
+```bash
+psql -U postgres
+CREATE DATABASE macondo_links;
+```
+
+### Configure environment variables
+
+Update your `.env` file with the local database connection:
+
+```bash
+DATABASE_URL=postgresql://postgres:password@localhost:5432/macondo_links
+```
+
+### Install backend dependencies
+
+```bash
+cd api
+npm install
+```
+
+### Generate Prisma Client
+
+```bash
+npm run prisma:generate
+```
+
+### Run database migrations
+
+```bash
+npx prisma migrate dev
+```
+
+### Start the API server
+
+```bash
+npm run dev
+```
+
+The API will start on `http://localhost:3333`.
+
+### Install frontend dependencies
+
+In a new terminal:
+
+```bash
+cd web
+npm install
+```
+
+### Start the frontend server
+
+```bash
+npm run dev
+```
+
+The frontend will start on `http://localhost:3000`.
+
+</Steps>
+
+## Google OAuth Setup
+
+The application uses Google OAuth for authentication with corporate domain restriction.
+
+<Steps>
+
+### Create Google Cloud Project
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com)
+2. Create a new project or select an existing one
+3. Enable the **Google+ API**
+
+### Configure OAuth Consent Screen
+
+1. Navigate to **APIs & Services** → **OAuth consent screen**
+2. Choose **Internal** (for corporate domain restriction)
+3. Fill in application details
+
+### Create OAuth 2.0 Credentials
+
+1. Go to **APIs & Services** → **Credentials**
+2. Click **Create Credentials** → **OAuth 2.0 Client ID**
+3. Application type: **Web application**
+4. Add authorized redirect URIs:
+   - Development: `http://localhost:3333/auth/google/callback`
+   - Production: `https://li.mcd.ppg.br/auth/google/callback`
+
+### Update environment variables
+
+Add the credentials to your `.env` file:
+
+```bash
+GOOGLE_CLIENT_ID=your_client_id_here
+GOOGLE_CLIENT_SECRET=your_client_secret_here
+```
+
+</Steps>
+
+## Database Management
+
+### Prisma Studio
+
+Access the visual database browser:
+
+```bash
+cd api
+npx prisma studio
+```
+
+Prisma Studio will open at `http://localhost:5555`.
+
+### Database Migrations
+
+Create a new migration after schema changes:
+
+```bash
+cd api
+npx prisma migrate dev --name describe_your_changes
+```
+
+### Reset Database
+
+<Warning>
+This will delete all data in your database. Only use in development.
+</Warning>
+
+```bash
+cd api
+npx prisma migrate reset
+```
+
+## Environment Configuration
+
+### Backend Environment Variables
+
+| Variable | Description | Example |
+|----------|-------------|----------|
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host:5432/db` |
+| `GOOGLE_CLIENT_ID` | Google OAuth Client ID | From Google Cloud Console |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth Secret | From Google Cloud Console |
+| `JWT_SECRET` | Secret for JWT token signing | Random string (use password generator) |
+| `BASE_URL` | API base URL | `http://localhost:3333` |
+| `FRONTEND_URL` | Frontend URL for CORS | `http://localhost:3000` |
+| `NODE_ENV` | Environment mode | `development` or `production` |
+| `PORT` | API server port | `3333` |
+
+### Frontend Environment Variables
+
+The frontend uses Next.js and requires API configuration:
+
+Create `web/.env.local`:
+
+```bash
+NEXT_PUBLIC_API_URL=http://localhost:3333
+```
+
+## Troubleshooting
+
+<Accordion title="API fails to start with database connection error">
+
+Check that PostgreSQL is running and the `DATABASE_URL` is correct:
+
+```bash
+# Test database connection
+psql $DATABASE_URL
+
+# If using Docker, check container status
+docker ps
+
+# View API logs
+docker-compose logs api
+```
+
+Common issues:
+- Database container not ready (wait 5-10 seconds)
+- Incorrect password or credentials
+- Port 5432 already in use
+
+</Accordion>
+
+<Accordion title="Prisma Client generation fails">
+
+Ensure the schema file is valid:
+
+```bash
+cd api
+npx prisma validate
+npx prisma generate
+```
+
+If using Docker, rebuild the container:
+
+```bash
+docker-compose down
+docker-compose up --build
+```
+
+</Accordion>
+
+<Accordion title="Google OAuth redirect fails">
+
+Verify:
+1. Redirect URI matches exactly in Google Cloud Console
+2. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are correct
+3. `FRONTEND_URL` environment variable is set
+4. User email domain is authorized (for internal apps)
+
+</Accordion>
+
+<Accordion title="Port already in use error">
+
+Check if another service is using the port:
+
+```bash
+# Check port 3333 (API)
+lsof -i :3333
+
+# Check port 3000 (Frontend)
+lsof -i :3000
+
+# Check port 5432 (PostgreSQL)
+lsof -i :5432
+```
+
+Kill the process or change the port in your configuration.
+
+</Accordion>
+
+<Accordion title="GeoLite2 database missing">
+
+The API uses MaxMind GeoLite2 for geolocation. If you see warnings:
+
+```bash
+⚠️  MAXMIND_LICENSE_KEY não definida. Pulando download.
+```
+
+This is optional for development. To enable:
+
+1. Sign up at [MaxMind](https://www.maxmind.com/en/geolite2/signup)
+2. Generate a license key
+3. Add to `.env`: `MAXMIND_LICENSE_KEY=your_key`
+4. Run: `npm run geolite:download`
+
+The app works without geolocation data (country/city will be null).
+
+</Accordion>
+
+## Available Scripts
+
+### Backend (api/)
+
+```bash
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+
+# Start production server
+npm start
+
+# Generate Prisma Client
+npm run prisma:generate
+
+# Download GeoLite2 databases
+npm run geolite:download
+```
+
+### Frontend (web/)
+
+```bash
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+
+# Start production server
+npm start
+
+# Run linter
+npm run lint
+```
+
+## Next Steps
+
+Once your development environment is set up:
+
+- Explore the [API Reference](/api/overview) for available endpoints
+- Learn about [Database Schema](/guides/database) and Prisma models
+- Read the [Deployment Guide](/guides/deployment) when ready for production
+
+## Docker Compose Reference
+
+The `docker-compose.yml` configuration:
+
+```yaml
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: macondo_links_db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.dev
+    container_name: macondo_links_api
+    ports:
+      - "3333:3333"
+      - "5555:5555"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      - postgres
+```
+
+The API uses `start.sh` which:
+1. Installs dependencies
+2. Generates Prisma Client
+3. Waits for PostgreSQL to be ready
+4. Starts the development server with `ts-node`

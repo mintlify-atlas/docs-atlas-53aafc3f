@@ -1,0 +1,101 @@
+---
+title: Introduction
+description: A powerful platform for shortening, managing, and tracking link analytics with campaigns and dashboards
+---
+
+<img
+  className="block"
+  src="https://media.brand.dev/713f4a5f-2f99-4951-8e9b-465893e21304.png"
+  alt="Macondo Link Manager"
+  style={{ maxWidth: '200px', margin: '0 auto 2rem' }}
+/>
+
+# Welcome to Macondo Link Manager
+
+Macondo Link Manager is a comprehensive SaaS platform designed for marketing agencies to shorten URLs, organize campaigns, and track detailed analytics. Built with a domain-driven architecture, it provides a robust backend API and a modern Next.js frontend.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Link Shortening" icon="link" href="/features/links">
+    Create shortened links with custom codes and QR generation
+  </Card>
+  <Card title="Campaign Management" icon="bullhorn" href="/features/clients-campaigns">
+    Organize links by clients and marketing campaigns
+  </Card>
+  <Card title="Analytics Dashboards" icon="chart-line" href="/features/analytics">
+    Track clicks, browsers, locations, and more with bot filtering
+  </Card>
+  <Card title="Tag System" icon="tags" href="/features/tags">
+    Categorize links with a flexible many-to-many tag system
+  </Card>
+  <Card title="Google OAuth" icon="shield-check" href="/features/authentication">
+    Secure authentication with domain restriction
+  </Card>
+  <Card title="Geolocation" icon="earth-americas" href="/features/analytics">
+    Track clicks by country and city automatically
+  </Card>
+</CardGroup>
+
+## Tech Stack
+
+Macondo Link Manager is built with modern, production-ready technologies:
+
+**Frontend**
+- Next.js 14 with App Router
+- TypeScript
+- Tailwind CSS + shadcn/ui
+- TanStack Query
+- React Hook Form + Zod
+
+**Backend**
+- Node.js + Fastify
+- Prisma ORM
+- PostgreSQL
+- JWT Authentication
+- Google OAuth 2.0
+
+**Infrastructure**
+- Docker & Docker Compose
+- Vercel (Frontend)
+- Railway (Backend + Database)
+
+## Architecture
+
+The system follows a domain-oriented architecture with these core principles:
+
+- **Backend as single source of truth** - All business logic and data aggregations happen server-side
+- **Declarative frontend** - React components consume stable read models from the API
+- **Transactional operations** - Critical operations maintain data consistency
+- **Persistent metrics** - Bot detection and filtering happen at write-time, not read-time
+
+<Note>
+  The domain model follows a hierarchical structure: **Client → Campaign → Link**, with links supporting many-to-many tags and detailed click tracking.
+</Note>
+
+## Getting Started
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up and run the platform locally in minutes
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore the complete REST API documentation
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/architecture">
+    Understand the system design and data models
+  </Card>
+  <Card title="Deployment" icon="cloud" href="/guides/deployment">
+    Deploy to production with Docker and cloud providers
+  </Card>
+</CardGroup>
+
+## Live URLs
+
+- **Frontend**: [https://app.mcd.ppg.br](https://app.mcd.ppg.br)
+- **API**: [https://li.mcd.ppg.br](https://li.mcd.ppg.br)
+- **Swagger Docs**: [https://li.mcd.ppg.br/docs](https://li.mcd.ppg.br/docs)
+
+## Next Steps
+
+Ready to dive in? Start with the [Quickstart Guide](/quickstart) to set up your local development environment, or jump to the [API Reference](/api/overview) to explore the endpoints.

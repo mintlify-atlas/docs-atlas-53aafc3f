@@ -1,0 +1,109 @@
+---
+title: 'Users'
+description: 'User authentication and profile information'
+---
+
+## Overview
+
+The Users API provides endpoints for retrieving authenticated user information. User authentication is handled via JWT tokens included in the Authorization header.
+
+<Note>
+  All endpoints require authentication via Bearer token in the Authorization header.
+</Note>
+
+---
+
+## Get Current User
+
+<api method="GET" endpoint="/me">
+  Retrieves the profile information of the currently authenticated user.
+</api>
+
+### Response
+
+<ResponseField name="user" type="object">
+  User profile information extracted from the JWT token.
+  <Expandable title="properties">
+    <ResponseField name="sub" type="string">
+      Subject identifier - the unique user ID (UUID).
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Full name of the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      Email address of the user.
+    </ResponseField>
+    <ResponseField name="iat" type="number">
+      Issued at timestamp (Unix timestamp).
+    </ResponseField>
+    <ResponseField name="exp" type="number">
+      Expiration timestamp (Unix timestamp).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Request
+
+```bash
+curl -X GET https://api.example.com/me \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "user": {
+    "sub": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "name": "John Doe",
+    "email": "john.doe@example.com",
+    "iat": 1709982600,
+    "exp": 1710069000
+  }
+}
+```
+
+### Error Responses
+
+<ResponseField name="401" type="object">
+  Missing or invalid authentication token.
+  ```json
+  {
+    "message": "Unauthorized"
+  }
+  ```
+</ResponseField>
+
+<Note>
+  This endpoint is useful for verifying token validity and retrieving the current user's identity. The response contains all claims from the JWT token payload.
+</Note>
+
+---
+
+## Authentication
+
+### Bearer Token Format
+
+All API requests must include a valid JWT token in the Authorization header:
+
+```
+Authorization: Bearer <your_jwt_token>
+```
+
+### Token Structure
+
+The JWT token contains the following claims:
+
+- **sub** (subject): User's unique identifier (UUID)
+- **name**: User's full name
+- **email**: User's email address
+- **iat** (issued at): Token creation timestamp
+- **exp** (expiration): Token expiration timestamp
+
+### Token Expiration
+
+Tokens have a limited lifetime defined by the `exp` claim. When a token expires, you will receive a 401 Unauthorized error. You'll need to obtain a new token through your authentication provider.
+
+<Warning>
+  Never expose your JWT token in client-side code or public repositories. Treat it as a secret credential.
+</Warning>

@@ -1,0 +1,575 @@
+---
+title: 'Analytics & Dashboards'
+description: 'Track link performance with comprehensive analytics and bot filtering'
+icon: 'chart-line'
+---
+
+## Overview
+
+Macondo Link Manager provides powerful analytics to track link performance across your organization. View metrics at multiple levels - from individual links to entire clients - with automatic bot detection to ensure data accuracy.
+
+<CardGroup cols={2}>
+  <Card title="Multi-Level Views" icon="layer-group">
+    Analytics for links, campaigns, clients, or entire agency
+  </Card>
+  <Card title="Bot Filtering" icon="robot">
+    Intelligent bot detection excludes fake traffic
+  </Card>
+  <Card title="Geographic Data" icon="earth-americas">
+    Track clicks by country and city
+  </Card>
+  <Card title="Time-Based Analysis" icon="calendar-days">
+    Filter by custom date ranges
+  </Card>
+</CardGroup>
+
+## Dashboard Types
+
+The analytics system provides four distinct dashboard views:
+
+### 1. General Overview
+
+Agency-wide metrics across all links for the authenticated user.
+
+```http
+GET /dashboard/overview
+```
+
+**Shows:**
+- Total clicks across all links
+- Number of active links
+- Click trends over time (last 30 days)
+- Top browsers, countries, and cities
+
+### 2. Client Dashboard
+
+Metrics for all links associated with a specific client.
+
+```http
+GET /dashboard/clients/:clientId/overview
+```
+
+**Shows:**
+- Client-specific click totals
+- Active links for this client
+- Performance trends
+- Geographic and browser breakdowns
+
+### 3. Campaign Dashboard
+
+Analytics for links within a specific campaign.
+
+```http
+GET /dashboard/campaigns/:campaignId/overview
+```
+
+**Shows:**
+- Campaign-specific metrics
+- Links in this campaign
+- Campaign performance trends
+- Detailed click analytics
+
+<Note>
+  Campaign dashboards verify that the authenticated user has links in the campaign before showing data. This prevents unauthorized access to campaign analytics.
+</Note>
+
+### 4. Link Metrics
+
+Detailed analytics for an individual link.
+
+```http
+GET /links/:id/metrics?days=30
+```
+
+**Shows:**
+- Click history by date
+- Browser distribution
+- Geographic breakdown
+- Configurable time range (1-365 days)
+
+## Metrics Tracked
+
+### Click Data
+
+Every click on a shortened link records:
+
+<ResponseField name="timestamp" type="datetime">
+  When the click occurred (UTC)
+</ResponseField>
+
+<ResponseField name="ipAddress" type="string | null">
+  IP address of the visitor (if available)
+</ResponseField>
+
+<ResponseField name="userAgent" type="string | null">
+  Browser and device information
+</ResponseField>
+
+<ResponseField name="country" type="string | null">
+  Country derived from IP geolocation
+</ResponseField>
+
+<ResponseField name="city" type="string | null">
+  City derived from IP geolocation
+</ResponseField>
+
+<ResponseField name="isBot" type="boolean">
+  Whether this click was identified as bot traffic
+</ResponseField>
+
+<ResponseField name="botReason" type="string | null">
+  Explanation for why click was flagged as bot
+</ResponseField>
+
+### Click Recording Process
+
+<Steps>
+  <Step title="Link accessed">
+    User clicks on shortened link
+  </Step>
+  
+  <Step title="Data collection">
+    System captures IP, user agent, and request headers
+  </Step>
+  
+  <Step title="Bot detection">
+    Traffic is analyzed using multiple detection methods
+  </Step>
+  
+  <Step title="Geolocation lookup">
+    IP address is resolved to country and city (only for non-bot traffic)
+  </Step>
+  
+  <Step title="Database recording">
+    Click data is stored with bot flag and reason
+  </Step>
+  
+  <Step title="Redirection">
+    User is redirected to the original URL
+  </Step>
+</Steps>
+
+## Bot Filtering Mechanism
+
+The system employs sophisticated bot detection to maintain analytics accuracy.
+
+### Detection Methods
+
+<CardGroup cols={2}>
+  <Card title="User Agent Analysis" icon="fingerprint">
+    Identifies known bot patterns in browser strings
+  </Card>
+  
+  <Card title="Request Headers" icon="file-code">
+    Examines HTTP headers for bot signatures
+  </Card>
+  
+  <Card title="Burst Detection" icon="burst">
+    Flags rapid repeated clicks from same source
+  </Card>
+  
+  <Card title="ASN Organization" icon="building">
+    Checks if IP belongs to known hosting/datacenter networks
+  </Card>
+</CardGroup>
+
+### Bot Detection Implementation
+
+```typescript
+const { isBot, reason } = detectBot(userAgent, headers, {
+  burst,
+  asnOrg: asnInfo?.organization ?? null,
+});
+```
+
+### Common Bot Reasons
+
+| Reason | Description |
+|--------|-------------|
+| `user-agent-bot` | User agent string indicates a bot |
+| `click-burst` | Too many clicks in short time period |
+| `datacenter-ip` | IP belongs to hosting/datacenter ASN |
+| `missing-headers` | Expected browser headers absent |
+| `automation-tools` | Signature of automation software detected |
+
+<Warning>
+  **Bot traffic is recorded but excluded from analytics.** While bot clicks are stored in the database with `isBot: true`, they don't appear in dashboard metrics or link analytics.
+</Warning>
+
+### Geographic Data for Bots
+
+To optimize performance:
+- **Bot traffic**: Geolocation lookup is skipped; `country` and `city` are `null`
+- **Human traffic**: Full geolocation is performed
+
+This reduces unnecessary API calls and database load.
+
+## Dashboard Response Structure
+
+All overview endpoints return data in this format:
+
+```json
+{
+  "summary": {
+    "totalClicks": 12847,
+    "activeLinks": 243,
+    "period": "last 30 days"
+  },
+  "charts": {
+    "clicksByDate": [
+      { "date": "2024-03-01", "count": 423 },
+      { "date": "2024-03-02", "count": 456 },
+      { "date": "2024-03-03", "count": 389 }
+    ],
+    "topBrowsers": [
+      { "browser": "Chrome", "count": 7234 },
+      { "browser": "Safari", "count": 3456 },
+      { "browser": "Firefox", "count": 1234 },
+      { "browser": "Edge", "count": 923 }
+    ],
+    "topCountries": [
+      { "country": "Brazil", "count": 5678 },
+      { "country": "Uruguay", "count": 3456 },
+      { "country": "Argentina", "count": 2345 },
+      { "country": null, "count": 1368 }
+    ],
+    "topCities": [
+      { "city": "São Paulo", "count": 2890 },
+      { "city": "Montevideo", "count": 2345 },
+      { "city": "Buenos Aires", "count": 1567 },
+      { "city": null, "count": 1234 }
+    ]
+  },
+  "meta": {
+    "hasData": true
+  }
+}
+```
+
+### Summary Metrics
+
+<ResponseField name="totalClicks" type="number">
+  Total number of legitimate (non-bot) clicks in the period
+</ResponseField>
+
+<ResponseField name="activeLinks" type="number">
+  Number of links with at least one click in the period
+</ResponseField>
+
+<ResponseField name="period" type="string">
+  Human-readable description of the time range
+</ResponseField>
+
+### Chart Data
+
+<ResponseField name="clicksByDate" type="array">
+  Daily click counts for trend visualization
+</ResponseField>
+
+<ResponseField name="topBrowsers" type="array">
+  Most common browsers ordered by click count
+</ResponseField>
+
+<ResponseField name="topCountries" type="array">
+  Geographic distribution by country
+</ResponseField>
+
+<ResponseField name="topCities" type="array">
+  Geographic distribution by city
+</ResponseField>
+
+<Note>
+  Entries with `null` for country or city represent clicks where geolocation data couldn't be determined (typically VPNs or privacy-focused browsers).
+</Note>
+
+## Top Clients Ranking
+
+View which clients are generating the most traffic.
+
+### API Endpoint
+
+```http
+GET /dashboard/top-clients
+```
+
+### Response
+
+```json
+[
+  { "name": "Acme Corporation", "clicks": 45678 },
+  { "name": "Tech Startup Inc", "clicks": 23456 },
+  { "name": "Fashion Brand Co", "clicks": 12345 },
+  { "name": "Restaurant Chain", "clicks": 8901 },
+  { "name": "E-commerce Shop", "clicks": 5678 }
+]
+```
+
+**Returns:** Top 5 clients by total click count for the authenticated user.
+
+<Tip>
+  Use this data to identify your highest-performing clients and allocate resources accordingly.
+</Tip>
+
+## Time-Based Filtering
+
+Link metrics support custom time ranges for flexible analysis.
+
+### API Endpoint
+
+```http
+GET /links/:id/metrics?days=90
+```
+
+### Parameters
+
+<ParamField query="days" type="number" default="30">
+  Number of days to include in metrics
+  
+  **Range:** 1-365 days
+</ParamField>
+
+### Example Queries
+
+<CodeGroup>
+
+```bash Last week
+curl "https://api.macondo.link/links/{id}/metrics?days=7" \
+  -H "Cookie: macondo.token=YOUR_TOKEN"
+```
+
+```bash Last month
+curl "https://api.macondo.link/links/{id}/metrics?days=30" \
+  -H "Cookie: macondo.token=YOUR_TOKEN"
+```
+
+```bash Last quarter
+curl "https://api.macondo.link/links/{id}/metrics?days=90" \
+  -H "Cookie: macondo.token=YOUR_TOKEN"
+```
+
+```bash Last year
+curl "https://api.macondo.link/links/{id}/metrics?days=365" \
+  -H "Cookie: macondo.token=YOUR_TOKEN"
+```
+
+</CodeGroup>
+
+## Browser Analytics
+
+Understand which browsers your audience uses.
+
+### Browser Detection
+
+Browser information is extracted from the User-Agent string:
+
+```
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+  ↓
+Browser: Chrome
+```
+
+### Common Browsers Tracked
+
+- Chrome
+- Safari  
+- Firefox
+- Edge
+- Opera
+- Samsung Internet
+- Mobile browsers (iOS Safari, Chrome Mobile)
+
+<Note>
+  Browser detection is performed server-side during click recording and stored for efficient querying.
+</Note>
+
+## Geographic Analytics
+
+Track where your traffic originates.
+
+### Geolocation Process
+
+<Steps>
+  <Step title="IP capture">
+    Visitor's IP address is captured from the request
+  </Step>
+  
+  <Step title="Bot check">
+    If traffic is flagged as bot, skip geolocation
+  </Step>
+  
+  <Step title="GeoIP lookup">
+    IP is resolved to country and city using GeoIP database
+  </Step>
+  
+  <Step title="Data storage">
+    Geographic information is stored with the click
+  </Step>
+</Steps>
+
+### Implementation
+
+```typescript
+if (!isBot && ipAddress) {
+  const geo = await resolveGeoLocation(ipAddress);
+  country = geo?.country;
+  city = geo?.city;
+}
+```
+
+### Geographic Data Limitations
+
+<CardGroup cols={2}>
+  <Card title="VPNs" icon="shield">
+    May report VPN server location, not user's actual location
+  </Card>
+  
+  <Card title="Privacy Browsers" icon="eye-slash">
+    Some browsers mask IP addresses
+  </Card>
+  
+  <Card title="Corporate Networks" icon="building">
+    May show headquarters location for distributed teams
+  </Card>
+  
+  <Card title="Mobile Networks" icon="mobile">
+    City accuracy varies by carrier
+  </Card>
+</CardGroup>
+
+## Campaign Analytics Authorization
+
+Campaign dashboards include access control.
+
+### Authorization Check
+
+Before showing campaign analytics, the system verifies:
+
+1. **Campaign exists**: The campaign ID is valid
+2. **User has links**: The user has at least one link in this campaign
+
+### Error Response
+
+If unauthorized:
+
+```json
+{
+  "message": "Você não tem permissão para acessar esta campanha."
+}
+```
+
+HTTP Status: `403 Forbidden`
+
+<Note>
+  This prevents users from viewing analytics for campaigns they're not involved with, even though clients and campaigns are globally visible.
+</Note>
+
+## Data Retention
+
+Click data is retained indefinitely by default.
+
+### What's Stored
+
+- Every individual click record
+- All associated metadata (timestamp, IP, geolocation, etc.)
+- Bot classification and reason
+
+### Cascade Deletion
+
+Click data is automatically deleted when:
+
+- **Link deleted**: All clicks for that link are removed
+- **Client deleted**: All clicks for links under that client are removed
+- **User deleted**: All clicks for links created by that user are removed
+
+<Warning>
+  When you delete a link, client, or campaign, the associated analytics data is permanently lost. Consider exporting reports before deletion if you need to preserve historical data.
+</Warning>
+
+## Performance Optimization
+
+### Database Indexes
+
+The clicks table includes indexes for fast querying:
+
+```sql
+INDEX idx_clicks_link_id ON clicks(link_id)
+INDEX idx_clicks_timestamp ON clicks(timestamp)
+```
+
+These ensure quick aggregation even with millions of clicks.
+
+### Bot Traffic Exclusion
+
+By filtering bots at the query level, analytics remain fast:
+
+```sql
+SELECT COUNT(*) 
+FROM clicks 
+WHERE link_id = ? 
+  AND is_bot = false
+  AND timestamp >= ?
+```
+
+## Analytics API Summary
+
+| Endpoint | Scope | Description |
+|----------|-------|-------------|
+| `GET /dashboard/overview` | Agency | All user's links (30 days) |
+| `GET /dashboard/clients/:id/overview` | Client | All links for a client |
+| `GET /dashboard/campaigns/:id/overview` | Campaign | All links in a campaign |
+| `GET /dashboard/top-clients` | Agency | Top 5 clients by clicks |
+| `GET /links/:id/metrics?days=N` | Link | Single link (custom range) |
+
+## Visualization Recommendations
+
+### Click Trends
+
+Best visualized as:
+- **Line chart**: Show click trends over time
+- **Area chart**: Emphasize volume changes
+- **Bar chart**: Compare discrete time periods
+
+### Browser Distribution
+
+Best visualized as:
+- **Pie chart**: Show proportional breakdown
+- **Horizontal bar chart**: Rank browsers by usage
+- **Donut chart**: Clean percentage view
+
+### Geographic Data
+
+Best visualized as:
+- **Map view**: Plot countries with heat intensity
+- **Table**: List countries/cities with click counts
+- **Bar chart**: Compare top locations
+
+### Aggregate Metrics
+
+Best visualized as:
+- **Stat cards**: Highlight key numbers (total clicks, active links)
+- **Comparison cards**: Show period-over-period changes
+- **Gauge charts**: Display progress toward goals
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Monitor Bot Rates" icon="shield-check">
+    Regularly check the ratio of bot to human traffic to identify attacks
+  </Card>
+  
+  <Card title="Compare Time Periods" icon="calendar-range">
+    Use custom date ranges to identify trends and seasonality
+  </Card>
+  
+  <Card title="Geographic Insights" icon="map-location-dot">
+    Use location data to optimize campaign timing and targeting
+  </Card>
+  
+  <Card title="Browser Compatibility" icon="browser">
+    Ensure your destination pages work well on top browsers
+  </Card>
+</CardGroup>
+
+<Tip>
+  Set up regular reporting by exporting dashboard data weekly or monthly. This helps identify long-term trends that may not be visible in real-time monitoring.
+</Tip>

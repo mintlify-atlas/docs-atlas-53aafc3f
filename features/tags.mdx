@@ -1,0 +1,561 @@
+---
+title: 'Tags'
+description: 'Flexible categorization system with auto-creation and many-to-many relationships'
+icon: 'tags'
+---
+
+## Overview
+
+The tag system provides a flexible way to categorize and organize links across clients and campaigns. Tags work independently of the client-campaign hierarchy, allowing you to create cross-cutting categories for filtering and analysis.
+
+<CardGroup cols={2}>
+  <Card title="Many-to-Many" icon="diagram-project">
+    Links can have multiple tags, tags can be on multiple links
+  </Card>
+  <Card title="Auto-Creation" icon="wand-magic-sparkles">
+    Tags are created automatically when first used
+  </Card>
+  <Card title="Flexible Categories" icon="grid-2">
+    Create any categorization scheme that fits your workflow
+  </Card>
+  <Card title="Cross-Client" icon="arrows-cross">
+    Tags work across all clients and campaigns
+  </Card>
+</CardGroup>
+
+## How Tags Work
+
+### Many-to-Many Relationships
+
+Tags and links have a many-to-many relationship:
+
+```
+Link 1 ────┬──── Tag: "social"
+           │
+Link 2 ────┤
+           │
+Link 3 ────┼──── Tag: "paid"
+           │
+Link 4 ────┴──── Tag: "instagram"
+```
+
+This means:
+- A single link can have multiple tags
+- A single tag can be applied to multiple links
+- Tags are reusable across all links
+
+### Database Structure
+
+Tags are implemented using a junction table for optimal performance:
+
+```sql
+Tags Table
+  - id (uuid)
+  - name (unique)
+  - createdAt
+  - updatedAt
+
+LinkTags Table (Junction)
+  - linkId (foreign key)
+  - tagId (foreign key)
+  - assignedAt
+  - PRIMARY KEY (linkId, tagId)
+```
+
+<Note>
+  The junction table pattern ensures efficient querying in both directions:
+  - Find all tags for a link
+  - Find all links with a specific tag
+</Note>
+
+## Auto-Creation of Tags
+
+One of the most powerful features of the tag system is **automatic creation**. You don't need to pre-define tags.
+
+### How Auto-Creation Works
+
+<Steps>
+  <Step title="Tag name provided">
+    When creating or updating a link, include tag names in the request
+  </Step>
+  
+  <Step title="System checks existence">
+    The system looks up each tag name in the database
+  </Step>
+  
+  <Step title="Create if needed">
+    If a tag doesn't exist, it's automatically created
+  </Step>
+  
+  <Step title="Associate with link">
+    The tag is linked to your link via the junction table
+  </Step>
+</Steps>
+
+### Example: Creating Link with New Tags
+
+```http
+POST /links
+Content-Type: application/json
+
+{
+  "originalUrl": "https://example.com/product",
+  "clientId": "client-uuid",
+  "tags": ["social", "instagram", "new-product"]  // None exist yet
+}
+```
+
+**Result:**
+1. Three new tags are created: "social", "instagram", "new-product"
+2. All three tags are associated with the new link
+3. These tags are now available for other links
+
+<Tip>
+  Tag names are case-sensitive. "Social" and "social" are treated as different tags.
+</Tip>
+
+## Using Tags with Links
+
+### Adding Tags to New Links
+
+Include tags when creating a link:
+
+```json
+{
+  "originalUrl": "https://example.com/page",
+  "clientId": "client-uuid",
+  "campaignId": "campaign-uuid",
+  "tags": ["email", "newsletter", "promo"]
+}
+```
+
+### Updating Tags on Existing Links
+
+Replace all tags on a link:
+
+```http
+PUT /links/:id
+Content-Type: application/json
+
+{
+  "tags": ["updated", "tags", "list"]
+}
+```
+
+<Warning>
+  **Tag updates are destructive replacements.** The new tag list completely replaces the existing tags. If you want to add a tag, you must include all existing tags plus the new one.
+</Warning>
+
+### Removing All Tags
+
+Set tags to an empty array:
+
+```json
+{
+  "tags": []
+}
+```
+
+### Viewing Tags on Links
+
+When retrieving link information, tags are included:
+
+```json
+{
+  "id": "link-uuid",
+  "shortCode": "abc123",
+  "originalUrl": "https://example.com",
+  "tags": [
+    { "id": "tag-uuid-1", "name": "social" },
+    { "id": "tag-uuid-2", "name": "paid" },
+    { "id": "tag-uuid-3", "name": "instagram" }
+  ]
+}
+```
+
+## Tag Naming Best Practices
+
+### Recommended Conventions
+
+<CardGroup cols={2}>
+  <Card title="Lowercase" icon="arrow-down-a-z">
+    Use lowercase for consistency: `instagram` not `Instagram`
+  </Card>
+  
+  <Card title="Hyphen Separators" icon="minus">
+    Use hyphens for multi-word tags: `new-product` not `new_product`
+  </Card>
+  
+  <Card title="Descriptive" icon="file-lines">
+    Make tags self-explanatory: `q1-2024` not `q1`
+  </Card>
+  
+  <Card title="Consistent Categories" icon="layer-group">
+    Define category prefixes: `channel-email`, `channel-social`
+  </Card>
+</CardGroup>
+
+### Tag Naming Examples
+
+<Tabs>
+  <Tab title="Good">
+    ```
+    - social
+    - instagram
+    - paid-ad
+    - organic
+    - q1-2024
+    - product-launch
+    - high-priority
+    - a-b-test
+    ```
+  </Tab>
+  
+  <Tab title="Avoid">
+    ```
+    - Social (inconsistent case)
+    - Instagram Story (use instagram-story)
+    - PAID (all caps)
+    - Q1 (too generic)
+    - prod launch (use hyphen)
+    - HighPriority (camelCase)
+    - #hashtag (special characters)
+    ```
+  </Tab>
+</Tabs>
+
+## Tag Organization Strategies
+
+### By Channel
+
+Tag links by marketing channel:
+
+```
+- channel-instagram
+- channel-facebook
+- channel-email
+- channel-sms
+- channel-print
+```
+
+### By Content Type
+
+Categorize by the type of content:
+
+```
+- blog-post
+- product-page
+- landing-page
+- video
+- infographic
+```
+
+### By Audience
+
+Segment by target audience:
+
+```
+- audience-b2b
+- audience-b2c
+- audience-enterprise
+- audience-sme
+```
+
+### By Status or Priority
+
+Track the state or importance:
+
+```
+- active
+- archived
+- testing
+- high-priority
+- low-priority
+```
+
+### By Traffic Source
+
+Identify where links are shared:
+
+```
+- organic
+- paid
+- influencer
+- partner
+- internal
+```
+
+### By Time Period
+
+Group by temporal categories:
+
+```
+- q1-2024
+- q2-2024
+- spring-campaign
+- holiday-2024
+```
+
+<Tip>
+  **Combine multiple tagging strategies** for powerful filtering. For example: `["channel-instagram", "paid", "q1-2024", "product-launch"]`
+</Tip>
+
+## Tag Lifecycle
+
+### Creation
+
+Tags are created in two ways:
+
+1. **Automatically** when first used with a link
+2. **Reused** if they already exist
+
+### Persistence
+
+Tags persist even after all links using them are deleted. This means:
+- Tag history is preserved
+- Reusing old tag names is seamless
+- No need to recreate common tags
+
+### Deletion Behavior
+
+Tag-link associations are automatically cleaned up:
+
+<Tabs>
+  <Tab title="Link Deleted">
+    When a link is deleted:
+    - The link-tag associations are removed from the junction table
+    - The tags themselves remain in the database
+    - Other links using these tags are unaffected
+  </Tab>
+  
+  <Tab title="Tag Deleted">
+    When a tag is deleted (if you implement this feature):
+    - All link-tag associations for that tag are removed
+    - Links lose that tag but keep their other tags
+    - The tag can be recreated by using it again
+  </Tab>
+</Tabs>
+
+## Querying by Tags
+
+### Finding Links with Specific Tags
+
+While not explicitly shown in the routes, tags can be used in search queries:
+
+```http
+GET /links?search=instagram
+```
+
+This will find links where:
+- The URL contains "instagram"
+- A tag name contains "instagram"
+- Other metadata matches "instagram"
+
+### Multiple Tag Filtering
+
+For advanced filtering, you can retrieve all links and filter client-side, or implement custom API filters:
+
+```javascript
+// Client-side filtering example
+const links = await fetchAllLinks();
+const filteredLinks = links.filter(link => 
+  link.tags.some(tag => tag.name === 'instagram') &&
+  link.tags.some(tag => tag.name === 'paid')
+);
+```
+
+## Advanced Tag Patterns
+
+### Hierarchical Tags
+
+Use prefixes to create pseudo-hierarchies:
+
+```
+marketing:social:instagram
+marketing:social:facebook
+marketing:email:newsletter
+marketing:email:promo
+```
+
+Or with hyphens:
+
+```
+marketing-social-instagram
+marketing-social-facebook
+marketing-email-newsletter
+marketing-email-promo
+```
+
+### Composite Tags
+
+Combine multiple concepts:
+
+```
+- paid-instagram-feed
+- organic-facebook-story
+- email-newsletter-weekly
+- sms-promotional-flash
+```
+
+### Boolean Tag Patterns
+
+Use tags as flags:
+
+```
+- is-featured
+- needs-review
+- high-converter
+- bot-traffic
+- requires-auth
+```
+
+## Tag Analytics
+
+Tags enable powerful analytics queries:
+
+### Popular Tags
+
+Find which tags are used most frequently:
+
+```sql
+SELECT tag_id, COUNT(*) as usage_count
+FROM link_tags
+GROUP BY tag_id
+ORDER BY usage_count DESC
+LIMIT 10;
+```
+
+### Performance by Tag
+
+Compare click performance across tags:
+
+```sql
+SELECT t.name, COUNT(c.id) as clicks
+FROM tags t
+JOIN link_tags lt ON t.id = lt.tag_id
+JOIN links l ON lt.link_id = l.id
+JOIN clicks c ON l.id = c.link_id
+GROUP BY t.name
+ORDER BY clicks DESC;
+```
+
+### Tag Combinations
+
+Discover common tag pairings:
+
+```sql
+SELECT t1.name, t2.name, COUNT(*) as frequency
+FROM link_tags lt1
+JOIN link_tags lt2 ON lt1.link_id = lt2.link_id
+JOIN tags t1 ON lt1.tag_id = t1.id
+JOIN tags t2 ON lt2.tag_id = t2.id
+WHERE lt1.tag_id < lt2.tag_id
+GROUP BY t1.name, t2.name
+ORDER BY frequency DESC;
+```
+
+## Tag Management UI Patterns
+
+### Tag Input Methods
+
+<CardGroup cols={2}>
+  <Card title="Text Input" icon="keyboard">
+    Comma-separated tag names: `social, instagram, paid`
+  </Card>
+  
+  <Card title="Autocomplete" icon="lightbulb">
+    Suggest existing tags as user types
+  </Card>
+  
+  <Card title="Tag Pills" icon="capsules">
+    Visual chips with remove buttons
+  </Card>
+  
+  <Card title="Tag Browser" icon="folder-open">
+    Browse and select from all existing tags
+  </Card>
+</CardGroup>
+
+### Visual Representations
+
+- **Tag Clouds**: Show popular tags with size representing usage
+- **Color Coding**: Assign colors to tag categories
+- **Tag Groups**: Organize tags into collapsible categories
+- **Tag Counters**: Display link count for each tag
+
+## Common Use Cases
+
+### Marketing Campaign Tracking
+
+```json
+{
+  "tags": [
+    "campaign-spring-2024",
+    "channel-instagram",
+    "paid",
+    "target-millennials"
+  ]
+}
+```
+
+### A/B Testing
+
+```json
+{
+  "tags": [
+    "ab-test",
+    "variant-a",
+    "landing-page",
+    "checkout-flow"
+  ]
+}
+```
+
+### Content Organization
+
+```json
+{
+  "tags": [
+    "content-blog",
+    "topic-seo",
+    "author-john",
+    "published-2024-03"
+  ]
+}
+```
+
+### Partner Tracking
+
+```json
+{
+  "tags": [
+    "partner-affiliate",
+    "partner-id-12345",
+    "commission-10pct"
+  ]
+}
+```
+
+## Best Practices Summary
+
+<CardGroup cols={2}>
+  <Card title="Start Simple" icon="seedling">
+    Begin with basic tags and expand as needs grow
+  </Card>
+  
+  <Card title="Document Conventions" icon="book">
+    Maintain a tag naming guide for your team
+  </Card>
+  
+  <Card title="Regular Review" icon="magnifying-glass">
+    Periodically audit tags to identify unused or redundant ones
+  </Card>
+  
+  <Card title="Train Team" icon="chalkboard-user">
+    Ensure all users understand the tagging system
+  </Card>
+</CardGroup>
+
+<Tip>
+  Consider creating a "tag dictionary" document that lists standard tags and their intended uses. This helps maintain consistency across the team.
+</Tip>

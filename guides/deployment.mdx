@@ -1,0 +1,657 @@
+---
+title: Production Deployment
+description: Deploy Macondo Link Manager to production using Vercel, Railway, or Docker
+---
+
+This guide covers deploying Macondo Link Manager to production environments. The application is currently deployed using **Vercel** (frontend) and **Railway** (backend + database).
+
+## Production URLs
+
+The current production deployment:
+
+- **Frontend**: https://app.mcd.ppg.br
+- **API**: https://li.mcd.ppg.br
+- **API Documentation**: https://li.mcd.ppg.br/docs
+
+## Architecture Overview
+
+Macondo Link Manager uses a split deployment strategy:
+
+```
+┌─────────────┐      ┌─────────────┐      ┌─────────────┐
+│   Vercel    │─────▶│   Railway   │─────▶│  PostgreSQL │
+│  (Frontend) │ HTTPS │  (Backend)  │      │  (Railway)  │
+└─────────────┘      └─────────────┘      └─────────────┘
+```
+
+- **Frontend (Next.js)**: Deployed on Vercel with custom domain
+- **Backend (Fastify)**: Deployed on Railway with custom domain
+- **Database (PostgreSQL)**: Managed database on Railway
+
+## Deployment Options
+
+<CardGroup cols={2}>
+  <Card title="Vercel + Railway" icon="cloud" href="#vercel-railway-recommended">
+    Current production setup - Recommended for most use cases
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="#docker-deployment">
+    Self-hosted option using Docker containers
+  </Card>
+</CardGroup>
+
+## Vercel + Railway (Recommended)
+
+This is the current production setup used by Macondo.
+
+### Prerequisites
+
+- Vercel account
+- Railway account
+- Custom domain (optional but recommended)
+- Google OAuth credentials configured for production URLs
+
+### Deploy Backend to Railway
+
+<Steps>
+
+### Create Railway project
+
+1. Go to [Railway](https://railway.app)
+2. Click **New Project**
+3. Select **Deploy from GitHub repo**
+4. Connect your repository
+
+### Add PostgreSQL database
+
+1. In your Railway project, click **New**
+2. Select **Database** → **PostgreSQL**
+3. Railway will automatically provision the database
+4. Copy the `DATABASE_URL` connection string
+
+### Configure backend service
+
+1. Click on your API service
+2. Go to **Settings** → **Root Directory**
+3. Set to `api`
+4. Under **Build**, set build command:
+   ```bash
+   npm install && npx prisma generate && npm run build
+   ```
+5. Set start command:
+   ```bash
+   sh -c "./scripts/download-geolite.sh || true; node dist/server.js"
+   ```
+
+### Set environment variables
+
+Add the following environment variables in Railway:
+
+```bash
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+BASE_URL=https://li.mcd.ppg.br
+GOOGLE_CLIENT_ID=your_production_client_id
+GOOGLE_CLIENT_SECRET=your_production_client_secret
+JWT_SECRET=your_production_jwt_secret
+FRONTEND_URL=https://app.mcd.ppg.br
+NODE_ENV=production
+NODE_VERSION=20
+PORT=3333
+```
+
+<Warning>
+`DATABASE_URL` will be automatically populated by Railway when you reference the PostgreSQL service.
+</Warning>
+
+### Run database migrations
+
+After deployment, run migrations using Railway CLI:
+
+```bash
+# Install Railway CLI
+npm i -g @railway/cli
+
+# Login
+railway login
+
+# Link to your project
+railway link
+
+# Run migrations
+railway run npx prisma migrate deploy
+```
+
+Alternatively, add a migration step to your Dockerfile:
+
+```dockerfile
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
+```
+
+### Configure custom domain
+
+1. In Railway, go to your API service
+2. Click **Settings** → **Networking**
+3. Add custom domain: `li.mcd.ppg.br`
+4. Update your DNS records as instructed
+5. Wait for SSL certificate provisioning
+
+</Steps>
+
+### Deploy Frontend to Vercel
+
+<Steps>
+
+### Create Vercel project
+
+1. Go to [Vercel](https://vercel.com)
+2. Click **New Project**
+3. Import your Git repository
+4. Configure the project:
+   - **Framework**: Next.js
+   - **Root Directory**: `web`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `.next`
+
+### Set environment variables
+
+Add environment variables in Vercel:
+
+```bash
+NEXT_PUBLIC_API_URL=https://li.mcd.ppg.br
+```
+
+### Deploy
+
+Click **Deploy**. Vercel will automatically build and deploy your frontend.
+
+### Configure custom domain
+
+1. Go to **Settings** → **Domains**
+2. Add custom domain: `app.mcd.ppg.br`
+3. Update DNS records as instructed
+4. Vercel automatically provisions SSL certificates
+
+</Steps>
+
+### Update OAuth Redirect URIs
+
+<Warning>
+Don't forget to update Google OAuth settings with production URLs.
+</Warning>
+
+In Google Cloud Console:
+
+1. Go to **APIs & Services** → **Credentials**
+2. Edit your OAuth 2.0 Client ID
+3. Add authorized redirect URI:
+   ```
+   https://li.mcd.ppg.br/auth/google/callback
+   ```
+4. Add authorized JavaScript origins:
+   ```
+   https://app.mcd.ppg.br
+   ```
+
+## Docker Deployment
+
+For self-hosted deployments using Docker.
+
+### Production Dockerfile
+
+The API includes a multi-stage production Dockerfile:
+
+```dockerfile
+# Stage 1: Build
+FROM node:20-alpine AS build
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm install
+
+COPY . .
+COPY data ./data
+
+RUN apk add --no-cache curl tar
+RUN npx prisma generate
+RUN npm run build
+
+# Stage 2: Runtime
+FROM node:20-alpine
+WORKDIR /app
+
+RUN apk add --no-cache curl tar
+
+COPY --from=build /app/package*.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/data ./data
+COPY --from=build /app/scripts ./scripts
+
+ENV NODE_ENV=production
+EXPOSE 3333
+
+CMD ["sh", "-c", "./scripts/download-geolite.sh || true; node dist/server.js"]
+```
+
+### Deploy with Docker Compose
+
+<Steps>
+
+### Create production docker-compose
+
+Create `docker-compose.prod.yml`:
+
+```yaml
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: macondo_links_db_prod
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - macondo-network
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: macondo_links_api_prod
+    restart: always
+    ports:
+      - "3333:3333"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      BASE_URL: ${BASE_URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL}
+      NODE_ENV: production
+      PORT: 3333
+    depends_on:
+      - postgres
+    networks:
+      - macondo-network
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: macondo_links_web_prod
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${BASE_URL}
+    depends_on:
+      - api
+    networks:
+      - macondo-network
+
+volumes:
+  postgres_data:
+
+networks:
+  macondo-network:
+    driver: bridge
+```
+
+### Configure production environment
+
+Create `.env.production`:
+
+```bash
+POSTGRES_DB=macondo_links_prod
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=strong_production_password
+
+BASE_URL=https://li.mcd.ppg.br
+FRONTEND_URL=https://app.mcd.ppg.br
+
+GOOGLE_CLIENT_ID=production_client_id
+GOOGLE_CLIENT_SECRET=production_client_secret
+JWT_SECRET=strong_random_jwt_secret
+
+NODE_ENV=production
+```
+
+<Warning>
+Use strong passwords and secrets in production. Never commit `.env.production` to version control.
+</Warning>
+
+### Build and deploy
+
+```bash
+# Build images
+docker-compose -f docker-compose.prod.yml build
+
+# Start services
+docker-compose -f docker-compose.prod.yml up -d
+
+# Run database migrations
+docker-compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+
+# Check status
+docker-compose -f docker-compose.prod.yml ps
+```
+
+### Set up reverse proxy
+
+Use Nginx or Caddy to handle SSL and route traffic:
+
+```nginx
+# Nginx configuration
+server {
+    listen 443 ssl http2;
+    server_name li.mcd.ppg.br;
+
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+
+    location / {
+        proxy_pass http://localhost:3333;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name app.mcd.ppg.br;
+
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+</Steps>
+
+## Database Migrations in Production
+
+<Warning>
+Always backup your database before running migrations in production.
+</Warning>
+
+### Railway
+
+Run migrations using Railway CLI:
+
+```bash
+railway run npx prisma migrate deploy
+```
+
+### Docker
+
+Run migrations in the API container:
+
+```bash
+docker-compose exec api npx prisma migrate deploy
+```
+
+### Manual
+
+For direct database access:
+
+```bash
+# Set production DATABASE_URL
+export DATABASE_URL="postgresql://..."
+
+# Deploy migrations
+cd api
+npx prisma migrate deploy
+```
+
+## Environment Variables
+
+### Critical Production Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | ✅ | PostgreSQL connection string |
+| `GOOGLE_CLIENT_ID` | ✅ | Google OAuth Client ID |
+| `GOOGLE_CLIENT_SECRET` | ✅ | Google OAuth Secret |
+| `JWT_SECRET` | ✅ | JWT signing secret (must be strong) |
+| `BASE_URL` | ✅ | Public API URL (e.g., `https://li.mcd.ppg.br`) |
+| `FRONTEND_URL` | ✅ | Public frontend URL (e.g., `https://app.mcd.ppg.br`) |
+| `NODE_ENV` | ✅ | Must be `production` |
+| `PORT` | ✅ | API port (default: `3333`) |
+| `MAXMIND_LICENSE_KEY` | ⚠️ | Optional: for GeoIP data |
+
+<Warning>
+Generate a strong `JWT_SECRET` using a cryptographically secure random generator:
+
+```bash
+openssl rand -base64 32
+```
+</Warning>
+
+## Health Checks
+
+Monitor your deployment with health checks:
+
+```bash
+curl https://li.mcd.ppg.br/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "dbConnection": "healthy"
+}
+```
+
+### Set up monitoring
+
+Recommended monitoring tools:
+- **Railway**: Built-in metrics and logs
+- **Vercel**: Analytics and deployment logs
+- **UptimeRobot**: External uptime monitoring
+- **Sentry**: Error tracking (to be implemented)
+
+## Domain Configuration
+
+### DNS Records
+
+For custom domains, configure these DNS records:
+
+**Frontend (Vercel)**:
+```
+app.mcd.ppg.br  CNAME  cname.vercel-dns.com
+```
+
+**Backend (Railway)**:
+```
+li.mcd.ppg.br   CNAME  provided-by-railway.up.railway.app
+```
+
+### SSL Certificates
+
+Both Vercel and Railway automatically provision and renew SSL certificates using Let's Encrypt.
+
+For self-hosted deployments, use:
+- **Certbot** for Let's Encrypt certificates
+- **Caddy** for automatic HTTPS
+
+## Rollback Strategy
+
+### Vercel
+
+Vercel keeps all previous deployments:
+
+1. Go to **Deployments**
+2. Find the stable version
+3. Click **⋯** → **Promote to Production**
+
+### Railway
+
+Railway maintains deployment history:
+
+1. Go to **Deployments**
+2. Select a previous deployment
+3. Click **Redeploy**
+
+### Docker
+
+Tag your images for easy rollback:
+
+```bash
+# Tag current version
+docker tag macondo-api:latest macondo-api:v1.4.0
+
+# Rollback to specific version
+docker-compose down
+docker-compose up -d macondo-api:v1.3.0
+```
+
+## Database Backups
+
+### Railway Automated Backups
+
+Railway Pro plan includes automated daily backups.
+
+### Manual Backup
+
+Create manual backups:
+
+```bash
+# Backup
+pg_dump $DATABASE_URL > backup_$(date +%Y%m%d_%H%M%S).sql
+
+# Restore
+psql $DATABASE_URL < backup_20260309_120000.sql
+```
+
+### Automated Backup Script
+
+```bash
+#!/bin/bash
+BACKUP_DIR="/backups"
+DATABASE_URL="your_database_url"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+
+mkdir -p $BACKUP_DIR
+pg_dump $DATABASE_URL | gzip > $BACKUP_DIR/backup_$TIMESTAMP.sql.gz
+
+# Keep only last 30 days
+find $BACKUP_DIR -name "backup_*.sql.gz" -mtime +30 -delete
+```
+
+Schedule with cron:
+
+```bash
+0 2 * * * /path/to/backup.sh
+```
+
+## Performance Optimization
+
+### Backend
+
+- Enable connection pooling in Prisma
+- Use Redis for caching (future enhancement)
+- Optimize database queries with indexes
+- Enable compression in Fastify
+
+### Frontend
+
+- Enable Next.js static optimization
+- Use Vercel Edge Network for fast global delivery
+- Implement proper caching headers
+- Optimize images with Next.js Image component
+
+### Database
+
+- Create indexes on frequently queried fields
+- Use connection pooling (PgBouncer)
+- Monitor slow queries
+- Regular VACUUM and ANALYZE
+
+## Security Checklist
+
+- [ ] Strong `JWT_SECRET` (32+ characters, random)
+- [ ] HTTPS enabled on all domains
+- [ ] Google OAuth restricted to corporate domain
+- [ ] Environment variables not committed to Git
+- [ ] Database backups configured
+- [ ] Health check endpoint monitored
+- [ ] CORS configured correctly
+- [ ] Rate limiting enabled (future)
+- [ ] SQL injection protection (Prisma ORM)
+- [ ] XSS protection (Next.js built-in)
+
+## Troubleshooting
+
+<Accordion title="API returns 502 Bad Gateway">
+
+Check Railway logs:
+
+```bash
+railway logs
+```
+
+Common causes:
+- Database connection failure
+- Migration not run
+- Environment variables missing
+- Application crash on startup
+
+</Accordion>
+
+<Accordion title="CORS errors in browser">
+
+Verify `FRONTEND_URL` is set correctly in backend environment variables and matches your frontend domain exactly.
+
+</Accordion>
+
+<Accordion title="OAuth redirect fails in production">
+
+Check:
+1. Google OAuth redirect URI matches production URL
+2. `BASE_URL` and `FRONTEND_URL` are correct
+3. Domain is properly configured with SSL
+4. Corporate domain restriction is set correctly
+
+</Accordion>
+
+<Accordion title="Database migration fails">
+
+Before running migrations:
+
+```bash
+# Check database connection
+railway run npx prisma db pull
+
+# Validate schema
+railway run npx prisma validate
+
+# Deploy migrations
+railway run npx prisma migrate deploy
+```
+
+</Accordion>
+
+## Next Steps
+
+After deployment:
+
+- Set up monitoring and alerting
+- Configure automated backups
+- Review [Database Management](/guides/database) for ongoing maintenance
+- Plan for scaling based on usage metrics
+- Consider implementing CDN for static assets

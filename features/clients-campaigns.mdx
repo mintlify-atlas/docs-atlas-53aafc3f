@@ -1,0 +1,566 @@
+---
+title: 'Clients & Campaigns'
+description: 'Organize links with a hierarchical client and campaign structure'
+icon: 'sitemap'
+---
+
+## Overview
+
+Macondo Link Manager uses a two-tier organizational hierarchy to help you manage links effectively. Clients represent your customers or major projects, while campaigns provide sub-organization for specific marketing initiatives.
+
+<CardGroup cols={2}>
+  <Card title="Clients" icon="building">
+    Top-level organization for customers
+  </Card>
+  <Card title="Campaigns" icon="megaphone">
+    Marketing initiatives under clients
+  </Card>
+  <Card title="Global Access" icon="globe">
+    Shared across all agency users
+  </Card>
+  <Card title="Cascade Delete" icon="trash-arrow-up">
+    Clean removal of nested data
+  </Card>
+</CardGroup>
+
+## Organizational Hierarchy
+
+The system follows this structure:
+
+```
+Agency
+  ├── Client A
+  │   ├── Campaign 1
+  │   │   ├── Link 1
+  │   │   └── Link 2
+  │   └── Campaign 2
+  │       └── Link 3
+  └── Client B
+      ├── Campaign 3
+      └── Links (without campaign)
+```
+
+<Note>
+  **Clients are global entities** shared across all users in the agency. They do not have individual ownership - any authenticated user can view and manage all clients.
+</Note>
+
+## Client Management
+
+### Creating Clients
+
+Create a new client to represent a customer or project.
+
+#### API Endpoint
+
+```http
+POST /clients
+Content-Type: application/json
+
+{
+  "name": "Acme Corporation"
+}
+```
+
+#### Request
+
+<ResponseField name="name" type="string" required>
+  The client name. Must be unique across all clients and at least 3 characters long.
+</ResponseField>
+
+#### Response
+
+Returns `201 Created` with the client object:
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Acme Corporation",
+  "createdAt": "2024-03-09T10:30:00Z",
+  "updatedAt": "2024-03-09T10:30:00Z"
+}
+```
+
+<Warning>
+  Client names must be **globally unique**. If you attempt to create a client with a name that already exists, you'll receive a `409 Conflict` error.
+</Warning>
+
+### Listing Clients
+
+Retrieve all clients in the agency with aggregate statistics.
+
+#### API Endpoint
+
+```http
+GET /clients
+```
+
+#### Response
+
+Returns `200 OK` with an array of clients including counts:
+
+```json
+[
+  {
+    "id": "client-uuid-1",
+    "name": "Acme Corporation",
+    "campaignsCount": 5,
+    "linksCount": 142,
+    "createdAt": "2024-01-15T08:00:00Z"
+  },
+  {
+    "id": "client-uuid-2",
+    "name": "Tech Startup Inc",
+    "campaignsCount": 2,
+    "linksCount": 37,
+    "createdAt": "2024-02-20T14:30:00Z"
+  }
+]
+```
+
+#### Included Metrics
+
+<ResponseField name="campaignsCount" type="number">
+  Total number of campaigns under this client
+</ResponseField>
+
+<ResponseField name="linksCount" type="number">
+  Total number of links associated with this client (including links in campaigns)
+</ResponseField>
+
+### Viewing Client Details
+
+Get information about a specific client.
+
+#### API Endpoint
+
+```http
+GET /clients/:id
+```
+
+#### Response
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Acme Corporation",
+  "createdAt": "2024-03-09T10:30:00Z",
+  "updatedAt": "2024-03-09T10:30:00Z"
+}
+```
+
+### Updating Clients
+
+Modify an existing client's information.
+
+#### API Endpoint
+
+```http
+PUT /clients/:id
+Content-Type: application/json
+
+{
+  "name": "Acme Corporation (Updated)"
+}
+```
+
+#### Request
+
+<ResponseField name="name" type="string" required>
+  The new client name. Must still be unique and at least 3 characters.
+</ResponseField>
+
+#### Response
+
+Returns `200 OK` with the updated client object.
+
+<Warning>
+  The new name must not conflict with existing client names, or you'll receive a `409 Conflict` error.
+</Warning>
+
+### Deleting Clients
+
+Permanently remove a client and all associated data.
+
+#### API Endpoint
+
+```http
+DELETE /clients/:id
+```
+
+#### Response
+
+Returns `204 No Content` on successful deletion.
+
+<Warning>
+  **Deleting a client is irreversible** and will cascade delete:
+  - All campaigns under the client
+  - All links associated with the client (including those in campaigns)
+  - All click analytics data for those links
+  
+  This operation cannot be undone.
+</Warning>
+
+#### Cascade Deletion Example
+
+```
+Client "Acme Corporation"
+  ├── Campaign "Spring Sale" (DELETED)
+  │   ├── Link "acme-spring-1" (DELETED)
+  │   │   └── 234 clicks (DELETED)
+  │   └── Link "acme-spring-2" (DELETED)
+  │       └── 156 clicks (DELETED)
+  └── Link "acme-general" (DELETED)
+      └── 89 clicks (DELETED)
+```
+
+## Campaign Management
+
+### Creating Campaigns
+
+Create a campaign under a specific client.
+
+#### API Endpoint
+
+```http
+POST /campaigns
+Content-Type: application/json
+
+{
+  "name": "Spring Sale 2024",
+  "clientId": "client-uuid"
+}
+```
+
+#### Request
+
+<ResponseField name="name" type="string" required>
+  The campaign name. Must be at least 3 characters and unique within the client.
+</ResponseField>
+
+<ResponseField name="clientId" type="string (uuid)" required>
+  The UUID of the client this campaign belongs to. Client must exist.
+</ResponseField>
+
+#### Response
+
+Returns `201 Created` with the campaign object:
+
+```json
+{
+  "id": "campaign-uuid",
+  "name": "Spring Sale 2024",
+  "clientId": "client-uuid",
+  "createdAt": "2024-03-09T10:30:00Z",
+  "updatedAt": "2024-03-09T10:30:00Z"
+}
+```
+
+<Note>
+  Campaign names only need to be unique **within each client**. Different clients can have campaigns with the same name.
+</Note>
+
+### Campaign Name Uniqueness
+
+```
+Client A
+  ├── Campaign "Summer 2024" ✓
+  └── Campaign "Summer 2024" ✗ Conflict
+
+Client B
+  └── Campaign "Summer 2024" ✓ OK - different client
+```
+
+### Listing Campaigns
+
+Retrieve campaigns with optional client filtering.
+
+#### API Endpoint
+
+```http
+GET /campaigns?clientId={uuid}
+```
+
+#### Query Parameters
+
+<ParamField query="clientId" type="uuid">
+  Filter campaigns by specific client. If omitted, returns all campaigns.
+</ParamField>
+
+#### Response
+
+```json
+[
+  {
+    "id": "campaign-uuid-1",
+    "name": "Spring Sale 2024",
+    "clientId": "client-uuid",
+    "clientName": "Acme Corporation",
+    "linksCount": 23,
+    "createdAt": "2024-03-01T08:00:00Z",
+    "updatedAt": "2024-03-09T14:30:00Z"
+  },
+  {
+    "id": "campaign-uuid-2",
+    "name": "Product Launch",
+    "clientId": "client-uuid",
+    "clientName": "Acme Corporation",
+    "linksCount": 15,
+    "createdAt": "2024-02-15T10:00:00Z",
+    "updatedAt": "2024-03-05T16:45:00Z"
+  }
+]
+```
+
+#### Included Metrics
+
+<ResponseField name="clientName" type="string">
+  Name of the client this campaign belongs to
+</ResponseField>
+
+<ResponseField name="linksCount" type="number">
+  Total number of links associated with this campaign
+</ResponseField>
+
+### Viewing Campaign Details
+
+Get information about a specific campaign.
+
+#### API Endpoint
+
+```http
+GET /campaigns/:id
+```
+
+#### Response
+
+```json
+{
+  "id": "campaign-uuid",
+  "name": "Spring Sale 2024",
+  "clientId": "client-uuid",
+  "createdAt": "2024-03-09T10:30:00Z",
+  "updatedAt": "2024-03-09T10:30:00Z"
+}
+```
+
+### Updating Campaigns
+
+Modify an existing campaign's name.
+
+#### API Endpoint
+
+```http
+PUT /campaigns/:id
+Content-Type: application/json
+
+{
+  "name": "Spring Sale 2024 - Extended"
+}
+```
+
+#### Request
+
+<ResponseField name="name" type="string" required>
+  The new campaign name. Must be at least 3 characters and unique within the client.
+</ResponseField>
+
+<Note>
+  You cannot change which client a campaign belongs to. If you need to move a campaign, you must create a new one under the desired client.
+</Note>
+
+#### Response
+
+Returns `200 OK` with the updated campaign object.
+
+### Deleting Campaigns
+
+Permanently remove a campaign.
+
+#### API Endpoint
+
+```http
+DELETE /campaigns/:id
+```
+
+#### Response
+
+Returns `204 No Content` on successful deletion.
+
+#### Campaign Deletion Behavior
+
+<Warning>
+  When a campaign is deleted:
+  - The campaign itself is removed
+  - Links associated with the campaign **are NOT deleted**
+  - Instead, their `campaignId` is set to `null`
+  - Links remain associated with the client
+  - Click analytics data is preserved
+</Warning>
+
+#### Example
+
+**Before deletion:**
+```json
+{
+  "id": "link-uuid",
+  "shortCode": "abc123",
+  "clientId": "client-uuid",
+  "campaignId": "campaign-uuid"
+}
+```
+
+**After campaign deletion:**
+```json
+{
+  "id": "link-uuid",
+  "shortCode": "abc123",
+  "clientId": "client-uuid",
+  "campaignId": null  // Campaign reference removed
+}
+```
+
+## Hierarchical Organization Benefits
+
+### Structured Analytics
+
+The client-campaign hierarchy enables analytics at multiple levels:
+
+<CardGroup cols={3}>
+  <Card title="Agency Level" icon="building-columns">
+    View metrics across all clients
+  </Card>
+  <Card title="Client Level" icon="building">
+    See performance for specific clients
+  </Card>
+  <Card title="Campaign Level" icon="megaphone">
+    Analyze individual campaign results
+  </Card>
+</CardGroup>
+
+### Flexible Filtering
+
+Filter links by:
+- All links across the agency
+- Links for a specific client
+- Links for a specific campaign
+- Links with no campaign (client-level only)
+
+### Team Collaboration
+
+Since clients and campaigns are global:
+- All team members see the same structure
+- No permission complexities
+- Consistent naming and organization
+- Easy handoffs between team members
+
+## Use Cases
+
+### Agency Structure
+
+```
+Macondo Agency
+  ├── Client: Fashion Brand Co
+  │   ├── Campaign: Summer Collection 2024
+  │   ├── Campaign: Instagram Ads - March
+  │   └── Campaign: Email Newsletter
+  ├── Client: Tech Startup Inc
+  │   ├── Campaign: Product Launch
+  │   └── Campaign: Investor Outreach
+  └── Client: Restaurant Chain
+      ├── Campaign: New Menu Promotion
+      └── Campaign: Loyalty Program
+```
+
+### Campaign Types
+
+Common campaign organization patterns:
+
+<Tabs>
+  <Tab title="By Channel">
+    - Social Media
+    - Email Marketing
+    - Paid Ads
+    - Influencer Partnerships
+  </Tab>
+  
+  <Tab title="By Time Period">
+    - Q1 2024
+    - Spring Campaign
+    - Holiday Season
+    - Year-End Sale
+  </Tab>
+  
+  <Tab title="By Product">
+    - Product A Launch
+    - Product B Updates
+    - Cross-Sell Campaign
+    - Clearance Items
+  </Tab>
+  
+  <Tab title="By Goal">
+    - Brand Awareness
+    - Lead Generation
+    - Customer Retention
+    - Event Promotion
+  </Tab>
+</Tabs>
+
+## Error Handling
+
+### Common Errors
+
+| Status Code | Error | Description |
+|-------------|-------|-------------|
+| `404` | Client not found | The specified client doesn't exist |
+| `404` | Campaign not found | The specified campaign doesn't exist |
+| `409` | Client already exists | A client with this name already exists |
+| `409` | Campaign already exists | A campaign with this name exists for this client |
+| `400` | Invalid name | Name is too short (< 3 characters) |
+| `401` | Unauthorized | Authentication required |
+
+### Example Error Responses
+
+**Client name conflict:**
+```json
+{
+  "message": "Já existe um cliente com esse nome."
+}
+```
+
+**Campaign name conflict:**
+```json
+{
+  "message": "Já existe uma campanha com esse nome para este cliente."
+}
+```
+
+**Client not found:**
+```json
+{
+  "message": "Cliente não encontrado."
+}
+```
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Consistent Naming" icon="font">
+    Use clear, descriptive names for clients and campaigns
+  </Card>
+  
+  <Card title="Logical Grouping" icon="layer-group">
+    Group campaigns by channel, time, or product based on your needs
+  </Card>
+  
+  <Card title="Archive Strategy" icon="box-archive">
+    Consider a naming convention for archived campaigns (e.g., "[ARCHIVED] Campaign Name")
+  </Card>
+  
+  <Card title="Regular Cleanup" icon="broom">
+    Periodically review and delete old campaigns to keep the list manageable
+  </Card>
+</CardGroup>
+
+<Tip>
+  Before deleting a client, consider exporting analytics data if you need to preserve historical records.
+</Tip>
