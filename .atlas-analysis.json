@@ -1,0 +1,100 @@
+{
+  "projectType": "saas",
+  "projectName": "Macondo Link Manager",
+  "projectDescription": "Uma plataforma para encurtar, gerenciar e obter estatísticas de links com campanhas e dashboards analíticos.",
+  "theme": "almond",
+  "primaryColor": "#a43415",
+  "lightColor": "#cc8474",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/authentication",
+              "features/links",
+              "features/clients-campaigns",
+              "features/tags",
+              "features/analytics"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/setup",
+              "guides/deployment",
+              "guides/database"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/links",
+              "api/clients",
+              "api/campaigns",
+              "api/dashboard",
+              "api/users"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Link shortening with custom short codes",
+    "Google OAuth authentication with domain restriction",
+    "Client and campaign management",
+    "Many-to-many tag system for link categorization",
+    "Analytics dashboards with bot filtering",
+    "QR code generation for links",
+    "Geolocation tracking (country/city)",
+    "Browser and click metrics"
+  ],
+  "publicApiSurface": [
+    "POST /links - Create shortened link",
+    "GET /links - List links with filters",
+    "GET /links/:id - Get link details",
+    "PUT /links/:id - Update link",
+    "DELETE /links/:id - Delete link",
+    "GET /links/:id/metrics - Get link analytics",
+    "POST /clients - Create client",
+    "GET /clients - List clients",
+    "PUT /clients/:id - Update client",
+    "DELETE /clients/:id - Delete client",
+    "POST /campaigns - Create campaign",
+    "GET /campaigns - List campaigns",
+    "PUT /campaigns/:id - Update campaign",
+    "DELETE /campaigns/:id - Delete campaign",
+    "GET /dashboard/overview - Get general dashboard",
+    "GET /dashboard/top-clients - Get top 5 clients by clicks",
+    "GET /dashboard/clients/:clientId/overview - Get client dashboard",
+    "GET /dashboard/campaigns/:campaignId/overview - Get campaign dashboard",
+    "GET /auth/google - Initiate Google OAuth",
+    "GET /auth/google/callback - OAuth callback",
+    "GET /me - Get current user",
+    "GET /:shortCode - Redirect to original URL"
+  ]
+}
