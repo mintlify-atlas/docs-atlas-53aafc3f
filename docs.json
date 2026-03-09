@@ -73,7 +73,8 @@
               "api/clients",
               "api/campaigns",
               "api/dashboard",
-              "api/users"
+              "api/users",
+              "api/redirect"
             ]
           }
         ]
